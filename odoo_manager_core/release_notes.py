@@ -13,6 +13,14 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.56.1",
+        "2026-11-27",
+        (
+            "Un projet dont le dossier a été déplacé redémarre de nouveau : ses conteneurs sont recréés au nouvel "
+            "emplacement, sans toucher aux bases ni aux fichiers.",
+        ),
+    ),
+    (
         "0.56.0",
         "2026-11-26",
         (
