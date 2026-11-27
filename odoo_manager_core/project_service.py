@@ -1589,6 +1589,17 @@ class ProjectService:
                 stale.append((container_id, source.strip()))
         return stale
 
+    def moved_project_containers(self, path):
+        """Conteneurs créés depuis un autre dossier : leurs montages visent encore l'ancien emplacement."""
+        label_format = '{{index .Config.Labels "com.docker.compose.project.working_dir"}}'
+        moved = []
+        for container_id in self.compose_container_ids(path):
+            code, working_dir = self.capture(self.docker("inspect", "-f", label_format, container_id), timeout=5)
+            working_dir = working_dir.strip()
+            if code == 0 and working_dir and not same_directory(working_dir, path):
+                moved.append((container_id, working_dir))
+        return moved
+
     def stale_container_networks(self, path):
         network_format = (
             "{{range $name, $network := .NetworkSettings.Networks}}{{$name}}|{{$network.NetworkID}};{{end}}"
@@ -1621,7 +1632,11 @@ class ProjectService:
                     stale.append((container_id, network_name, network_id))
         return stale
 
-    def recreate_stale_containers(self, path, stale_mounts, stale_networks, log=None):
+    def recreate_stale_containers(self, path, stale_mounts, stale_networks, log=None, moved=()):
+        if moved:
+            self.log(log, "Le dossier du projet a été déplacé depuis la création des conteneurs.")
+            for container_id, old_dir in moved:
+                self.log(log, f" - {container_id[:12]}: créé depuis {old_dir}")
         if stale_mounts:
             self.log(log, "Ancien montage macOS /etc/localtime détecté dans les conteneurs.")
             for container_id, source in stale_mounts:
@@ -1654,9 +1669,10 @@ class ProjectService:
 
         stale_mounts = self.stale_macos_localtime_mounts(path)
         stale_networks = self.stale_container_networks(path)
-        if stale_mounts or stale_networks:
+        moved = self.moved_project_containers(path)
+        if stale_mounts or stale_networks or moved:
             self.log(log, "Anomalie Docker détectée avant démarrage.")
-            code = self.recreate_stale_containers(path, stale_mounts, stale_networks, log=log)
+            code = self.recreate_stale_containers(path, stale_mounts, stale_networks, log=log, moved=moved)
         elif recreate_changed:
             # Après un pull : sans recréation, le conteneur existant gardait l'ancienne image.
             # Compose ne recrée que les conteneurs dont l'image ou la configuration a changé.

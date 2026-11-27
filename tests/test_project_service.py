@@ -100,6 +100,7 @@ class FakeRunner:
         self.compose_container_ids = []
         self.localtime_mounts = {}
         self.container_networks = {}
+        self.container_working_dirs = {}
         self.missing_networks = set()
         self.missing_network_outputs = {}
         self.networks_missing_after_stream = set()
@@ -143,6 +144,8 @@ class FakeRunner:
             return (0, output) if output else (0, "")
         if len(command) >= 5 and command[1:3] == ["inspect", "-f"] and "/etc/localtime" in command[3]:
             return 0, self.localtime_mounts.get(command[4], "")
+        if len(command) >= 5 and command[1:3] == ["inspect", "-f"] and "project.working_dir" in command[3]:
+            return 0, self.container_working_dirs.get(command[4], "")
         if len(command) >= 5 and command[1:3] == ["inspect", "-f"] and "NetworkSettings.Networks" in command[3]:
             networks = self.container_networks.get(command[4], {})
             output = "".join(f"{name}|{network_id};" for name, network_id in networks.items())
@@ -1953,6 +1956,19 @@ class ProjectServiceTests(unittest.TestCase):
         self.assertFalse(has_command_tail(commands, ["compose", "up", "-d", "--no-recreate"]))
         self.assertTrue(has_command_tail(commands, ["compose", "up", "-d", "--force-recreate"]))
         self.assertTrue(any("Ancien réseau Docker supprimé" in line for line in logs))
+
+    @patch("odoo_manager_core.project_service.platform.system", return_value="Linux")
+    def test_start_project_recreates_containers_after_the_project_folder_moved(self, _system):
+        self.runner.compose_container_ids = ["postgres-id", "odoo-id"]
+        self.runner.container_working_dirs = {"postgres-id": "/old/place/DEMO", "odoo-id": str(self.project_path)}
+
+        logs = []
+        self.service.compose_up_project("DEMO", self.project_path, log=logs.append)
+
+        commands = [command for command, _cwd in self.runner.streams]
+        self.assertFalse(has_command_tail(commands, ["compose", "up", "-d", "--no-recreate"]))
+        self.assertTrue(has_command_tail(commands, ["compose", "up", "-d", "--force-recreate"]))
+        self.assertTrue(any("/old/place/DEMO" in line for line in logs))
 
     @patch("odoo_manager_core.project_service.platform.system", return_value="Linux")
     def test_deleted_network_empty_json_output_is_treated_as_missing(self, _system):
