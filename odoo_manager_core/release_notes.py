@@ -13,6 +13,14 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.56.2",
+        "2026-11-30",
+        (
+            "Traefik démarre de nouveau après le déplacement du dossier docker-local-tools : l'ancienne copie "
+            "arrêtée est remplacée automatiquement au lieu de bloquer l'installation.",
+        ),
+    ),
+    (
         "0.56.1",
         "2026-11-27",
         (
