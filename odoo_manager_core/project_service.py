@@ -1189,7 +1189,7 @@ class ProjectService:
 
         if not managed_running:
             # Docker refuserait de créer le conteneur : le dire tout de suite plutôt qu'après un compose en échec.
-            self.ensure_traefik_container_name_free(compose_text, foreign)
+            self.ensure_traefik_container_name_free(compose_text, foreign, log=log)
         # Un port pris par un autre service est remplacé ; ceux que ce Traefik publie déjà restent les siens.
         ports, replaced = self.free_traefik_ports(ports, foreign, managed=managed, log=log)
 
@@ -1248,11 +1248,19 @@ class ProjectService:
         labels = (output or "").lower()
         return tuple(name for name in missing if f"traefik.http.middlewares.{name}.".lower() not in labels)
 
-    def ensure_traefik_container_name_free(self, compose_text, foreign):
+    def ensure_traefik_container_name_free(self, compose_text, foreign, log=None):
         name = compose_service_container_name(compose_text)
         holder = next((instance for instance in foreign if name and instance.name == name), None)
         if holder is None:
             return
+        old_dir = (holder.working_dir or "").replace("\\", "/").rstrip("/").lower()
+        if not holder.running and old_dir.endswith("docker-local-tools/traefik"):
+            # Ancien Traefik du gestionnaire laissé par un dossier déplacé : arrêté, il ne sert plus à rien.
+            self.log(log, f"Ancien conteneur Traefik arrêté, créé depuis {holder.working_dir} : il est remplacé.")
+            code, output = self.capture(self.docker("rm", name), timeout=30)
+            if code == 0:
+                return
+            self.log(log, f"Suppression de l'ancien conteneur Traefik impossible : {(output or '').strip()}")
         origin = f"créé depuis {holder.working_dir}" if holder.working_dir else "créé hors de docker compose"
         problems = holder.compatibility_problems() if holder.running else []
         detail = f" Il ne peut pas servir les projets : {'; '.join(problems)}." if problems else ""

@@ -1105,7 +1105,7 @@ class ProjectServiceTests(unittest.TestCase):
             "services:\n  traefik:\n    container_name: traefik\n    ports:\n      - 80:80\n"
         )
         self.runner.traefik_containers = [
-            traefik_container(state="exited", ports="", working_dir="/old/docker-local-tools/traefik")
+            traefik_container(state="exited", ports="", working_dir="/other/traefik")
         ]
 
         with self.assertRaises(RuntimeError) as raised:
@@ -1114,6 +1114,19 @@ class ProjectServiceTests(unittest.TestCase):
         self.assertIn("Un conteneur « traefik » existe déjà", str(raised.exception))
         self.assertIn("docker rm -f traefik", str(raised.exception))
         self.assertFalse(self.runner.streams)
+
+    def test_stopped_traefik_from_a_moved_docker_local_tools_is_replaced(self):
+        service, traefik = self.make_traefik_service(
+            "services:\n  traefik:\n    container_name: traefik\n    ports:\n      - 80:80\n"
+        )
+        self.runner.traefik_containers = [
+            traefik_container(state="exited", ports="", working_dir="/old/docker-local-tools/traefik")
+        ]
+
+        service.start_traefik(log=lambda _line: None)
+
+        self.assertTrue(any(command[1:] == ["rm", "traefik"] for command, _cwd, _timeout in self.runner.captures))
+        self.assertTrue(any(command[-2:] == ["up", "-d"] for command, _cwd in self.runner.streams))
 
     def test_project_check_follows_traefik_to_its_real_port(self):
         self.runner.traefik_containers = [traefik_container(ports="127.0.0.1:8081->80/tcp")]
