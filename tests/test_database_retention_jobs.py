@@ -334,6 +334,17 @@ class FilestoreNameTests(unittest.TestCase):
         self.assertEqual(len(commands), 1)
         self.assertNotIn("rm", commands[0])
 
+    @patch("odoo_manager_web.time.sleep")
+    @patch("odoo_manager_web.clear_project_module_cache")
+    @patch("odoo_manager_web.invalidate_overview_databases")
+    @patch("odoo_manager_web.container_status", return_value="running")
+    def test_dropping_waits_while_postgres_recovers_from_a_crash(self, _status, _overview, _cache, _sleep):
+        recovering = (2, "FATAL:  the database system is in recovery mode")
+        replies = [recovering] * 5 + [(0, "")]
+        with patch("odoo_manager_web.run_capture", side_effect=replies) as run:
+            web.drop_partial_database(MagicMock(), "CLIENT", "../filestore/autre")
+        self.assertEqual(6, run.call_count)
+
 
 class ExtendViewTests(RetentionTestCase):
     @patch("odoo_manager_web.EVENT_WAKE")

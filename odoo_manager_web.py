@@ -5048,6 +5048,11 @@ def drop_database_job(job, project, db_name, master_pwd=""):
         job.add(f"Attention : le filestore n'a pas pu être supprimé, retire-le à la main : {filestore}")
 
 
+# Après un arrêt brutal, PostgreSQL se remet en état tout seul (2 à 3 min) et refuse les connexions d'ici là.
+POSTGRES_RECOVERING_RE = re.compile(r"in recovery mode|not yet accepting connections|is starting up")
+POSTGRES_RECOVERY_WAIT = 600
+
+
 def drop_partial_database(job, project, db_name):
     """Supprime une base laissée incomplète par une restauration ou une création interrompue."""
     if container_status(f"postgresql-{project}") != "running":
@@ -5055,7 +5060,10 @@ def drop_partial_database(job, project, db_name):
         return
     literal = db_name.replace("'", "''")
     identifier = db_name.replace('"', '""')
-    for _ in range(3):
+    refusals = 0
+    recovery_deadline = time.monotonic() + POSTGRES_RECOVERY_WAIT
+    recovering = False
+    while True:
         # Deux -c : DROP DATABASE refuse de s'exécuter dans le bloc de transaction d'un -c unique.
         code, output = run_capture(
             docker_command(
@@ -5079,10 +5087,19 @@ def drop_partial_database(job, project, db_name):
         )
         if code == 0:
             break
+        if POSTGRES_RECOVERING_RE.search(output or "") and time.monotonic() < recovery_deadline:
+            if not recovering:
+                job.add(
+                    "Le serveur de bases de données redémarre après un arrêt brutal : attente avant la suppression..."
+                )
+                recovering = True
+            time.sleep(5)
+            continue
         job.add(output[-600:] if output else f"Suppression de {db_name} refusée par PostgreSQL.")
+        refusals += 1
+        if refusals >= 3:
+            raise RuntimeError(f"la base {db_name} n'a pas pu être supprimée")
         time.sleep(2)
-    else:
-        raise RuntimeError(f"la base {db_name} n'a pas pu être supprimée")
     if not project_filestore_path(project, db_name):
         invalidate_overview_databases(project)
         clear_project_module_cache(project)

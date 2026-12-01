@@ -2675,7 +2675,7 @@ class OdooStartupRepairTests(unittest.TestCase):
         with zipfile.ZipFile(buffer, "w") as archive:
             archive.writestr("dump.sql", "SELECT 1;\n")
         with zipfile.ZipFile(buffer) as archive:
-            with self.assertRaisesRegex(RuntimeError, r"avant la fin \(psql, code 2\)"):
+            with self.assertRaisesRegex(RuntimeError, r"s'est arrêté net .* \(psql, code 2\)"):
                 self.service.load_database_dump("DEMO", "client", archive, archive.getinfo("dump.sql"))
 
     def test_restore_database_creates_each_extension_in_the_dump_schema(self):

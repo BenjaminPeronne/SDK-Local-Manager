@@ -2819,6 +2819,13 @@ class ProjectService:
     def _dump_load_failure(code, errors):
         reason = f"code {code}" if isinstance(code, int) else code
         detail = f" Dernière erreur : {errors.lines[-1]}" if errors.lines else ""
+        if code == 2:
+            # psql sort en 2 quand il perd la connexion : le serveur s'est arrêté, pas le disque ni psql.
+            return (
+                f"Le serveur de bases de données s'est arrêté net pendant le chargement de la base (psql, {reason}).{detail} "
+                "Il redémarre tout seul : attends une minute, puis relance la restauration. "
+                "Si ça recommence, augmente la mémoire allouée à Docker."
+            )
         return (
             f"Le chargement de la base s'est arrêté avant la fin (psql, {reason}).{detail} "
             "Vérifie l'espace disque et la mémoire allouée à Docker, puis relance la restauration."
