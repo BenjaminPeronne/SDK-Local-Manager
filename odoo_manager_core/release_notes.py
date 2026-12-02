@@ -13,6 +13,13 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.58.2",
+        "2026-12-02",
+        (
+            "Le démarrage d’un projet reprend automatiquement si Docker laisse le conteneur Odoo sous un nom temporaire.",
+        ),
+    ),
+    (
         "0.58.1",
         "2026-12-02",
         (
