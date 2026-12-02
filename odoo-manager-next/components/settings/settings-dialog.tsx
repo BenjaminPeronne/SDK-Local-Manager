@@ -346,7 +346,7 @@ export function SettingsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="!fixed inset-0 !m-0 h-dvh max-h-none w-screen max-w-none gap-0 overflow-hidden !rounded-none !bg-background !p-0"
+        className="settings-panel !fixed inset-0 !m-0 h-dvh max-h-none w-screen max-w-none gap-0 overflow-hidden !rounded-none !bg-background !p-0"
         onEscapeKeyDown={() => {
           const field = document.activeElement;
           if (field instanceof HTMLInputElement && field.hasAttribute("data-autosave-input")) field.blur();
@@ -398,7 +398,7 @@ export function SettingsDialog({
               </nav>
             )}
           </div>
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:my-2.5 md:mr-2.5 md:rounded-[18px] md:border md:bg-muted/40 md:shadow-sm">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-muted/40 dark:bg-background md:my-2.5 md:mr-2.5 md:rounded-[18px] md:border md:shadow-sm">
             <div className="flex shrink-0 flex-wrap items-start gap-x-4 px-5 pt-5 sm:px-6 lg:px-7">
               {/* Un seul grand titre par section, au même endroit : SettingsSection n'en affiche plus. */}
               <h3 id="general-settings-title" className="text-[26px] font-extrabold">
@@ -754,25 +754,20 @@ export function SettingsDialog({
                     title="Comptes et accès"
                     description="Clé SSH, GitLab, GitHub et identifiants mémorisés."
                   >
-                    <div className="grid gap-3 rounded-md border p-3">
+                    <SettingsGroup className="gap-3">
                       <div className="flex min-w-0 items-start gap-3">
                         <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
                         <div className="min-w-0 flex-1">
-                          <div className="text-sm font-medium">Clé SSH pour GitLab et GitHub</div>
-                          <p className="mt-1 break-words text-xs leading-relaxed text-muted-foreground">
+                          <div className="text-sm font-semibold">Clé SSH pour GitLab et GitHub</div>
+                          <p className="mt-1 break-words text-sm leading-relaxed text-muted-foreground">
                             {selectedSshKey
                               ? `${selectedSshKey.name} · ${selectedSshKey.public_key}`
                               : "Aucune clé publique détectée dans l’environnement Git utilisé par le gestionnaire."}
                           </p>
                         </div>
                       </div>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className={cn(!selectedSshKey && "sm:col-span-2")}
-                          onClick={() => openSshAssistant()}
-                        >
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="button" variant="outline" onClick={() => openSshAssistant()}>
                           <KeyRound className="h-4 w-4" />
                           {selectedSshKey ? "Gérer la clé SSH" : "Configurer une clé"}
                         </Button>
@@ -783,27 +778,32 @@ export function SettingsDialog({
                           </Button>
                         )}
                       </div>
-                    </div>
+                    </SettingsGroup>
 
-                    <div className="grid gap-3 rounded-md border p-3">
+                    <SettingsGroup className="gap-3">
                       <div>
-                        <div className="text-sm font-medium">Accès SSH GitHub</div>
-                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                        <div className="text-sm font-semibold">Accès SSH GitHub</div>
+                        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                           Utilise la clé publique de cet environnement Git pour accéder aux dépôts GitHub autorisés.
                           Ajoute-la à ton compte comme clé d’authentification.
                         </p>
                       </div>
-                      <Button type="button" variant="outline" onClick={() => openSshAssistant(false, "github")}>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="justify-self-start"
+                        onClick={() => openSshAssistant(false, "github")}
+                      >
                         <KeyRound className="h-4 w-4" />
                         {selectedSshKey ? "Gérer la clé GitHub" : "Générer une clé pour GitHub"}
                       </Button>
-                    </div>
+                    </SettingsGroup>
 
                     {gitlabStatus && (
-                      <div className="grid gap-3 rounded-md border p-3">
+                      <SettingsGroup className="gap-3">
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                           <div className="min-w-0">
-                            <div className="flex items-center gap-2 text-sm font-medium">
+                            <div className="flex items-center gap-2 text-sm font-semibold">
                               Recherche de dépôts GitLab
                               {gitlabStatus.expired && <Badge variant="danger">Jeton expiré</Badge>}
                             </div>
@@ -852,13 +852,13 @@ export function SettingsDialog({
                             {gitlabStatus.connected || gitlabStatus.expired ? "Remplacer le jeton" : "Connecter GitLab"}
                           </Button>
                         )}
-                      </div>
+                      </SettingsGroup>
                     )}
 
                     {storedRikaCredentials?.available && (
-                      <div className="flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between">
+                      <SettingsGroup className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div className="min-w-0">
-                          <div className="text-sm font-medium">Identifiants RIKA</div>
+                          <div className="text-sm font-semibold">Identifiants RIKA</div>
                           <p className="mt-1 text-xs text-muted-foreground">
                             {storedRikaCredentials.login
                               ? `${storedRikaCredentials.login} · ${storedRikaCredentials.password ? "identifiant et mot de passe" : "identifiant seul"} dans le coffre-fort du système.`
@@ -883,7 +883,7 @@ export function SettingsDialog({
                             Oublier
                           </Button>
                         )}
-                      </div>
+                      </SettingsGroup>
                     )}
                   </SettingsSection>
                 )}
@@ -970,15 +970,15 @@ export function SettingsDialog({
                     title="Diagnostic"
                     description="Ports, fichiers de configuration et erreurs du gestionnaire."
                   >
-                    <div className="grid gap-3 rounded-md border bg-muted/40 p-3 text-sm">
+                    <SettingsGroup className="gap-3 text-sm">
                       <div>
-                        <div className="font-medium">Ports utilisés ou contactés</div>
+                        <div className="font-semibold">Ports utilisés ou contactés</div>
                         <p className="mt-1 text-xs text-muted-foreground">
                           Les ports internes Docker ne sont pas réservés sur Windows sauf publication explicite du
                           projet.
                         </p>
                       </div>
-                      <div className="grid gap-x-4 gap-y-2 text-xs sm:grid-cols-[100px_minmax(0,1fr)]">
+                      <div className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[5rem_minmax(0,1fr)]">
                         <code>{settingsDraft.api_port_actual || settingsDraft.api_port}</code>
                         <span>Service de l’application, joignable uniquement depuis ce poste</span>
                         <code>{systemStatus?.traefik?.http_port ?? 80}</code>
@@ -1003,16 +1003,21 @@ export function SettingsDialog({
                           automatiquement le port {settingsDraft.api_port_actual}.
                         </p>
                       )}
-                    </div>
+                    </SettingsGroup>
 
-                    <div className="rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">
-                      <div>Plateforme : {settingsDraft.platform || systemStatus?.docker.platform || "-"}</div>
-                      <div className="mt-1 break-all">Configuration : {settingsDraft.config_file || "-"}</div>
-                    </div>
-                    <div className="grid gap-3 rounded-md border p-3">
+                    <SettingsGroup className="gap-1 text-sm">
+                      <div>
+                        <span className="font-semibold">Plateforme</span> :{" "}
+                        {settingsDraft.platform || systemStatus?.docker.platform || "-"}
+                      </div>
+                      <div className="mt-1 break-all">
+                        <span className="font-semibold">Configuration</span> : {settingsDraft.config_file || "-"}
+                      </div>
+                    </SettingsGroup>
+                    <SettingsGroup className="gap-3">
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0">
-                          <div className="text-sm font-medium">Journal d’erreurs du gestionnaire</div>
+                          <div className="text-sm font-semibold">Journal d’erreurs du gestionnaire</div>
                           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                             Les erreurs de l’application et des actions sont gardées sur ce poste. Les mots de passe,
                             jetons et secrets détectés sont masqués.
@@ -1027,14 +1032,14 @@ export function SettingsDialog({
                           {managerErrors.length} erreur(s)
                         </Badge>
                       </div>
-                      <div className="max-h-72 space-y-2 overflow-y-auto rounded-md border bg-muted/30 p-2">
+                      <div className="max-h-72 divide-y overflow-y-auto rounded-lg border">
                         {loadingManagerErrors ? (
                           <div className="flex items-center gap-2 p-2 text-xs text-muted-foreground">
                             <Loader2 className="h-4 w-4 animate-spin" /> Chargement…
                           </div>
                         ) : managerErrors.length ? (
                           managerErrors.map((entry) => (
-                            <details key={entry.id} className="rounded-md border bg-card p-2 text-xs">
+                            <details key={entry.id} className="px-3 py-2.5 text-sm">
                               <summary className="cursor-pointer break-words font-medium">
                                 {entry.timestamp} · {entry.source}
                                 {entry.project ? ` · ${entry.project}` : ""}
@@ -1051,7 +1056,7 @@ export function SettingsDialog({
                           <p className="p-2 text-xs text-muted-foreground">Aucune erreur enregistrée.</p>
                         )}
                       </div>
-                      <div className="grid gap-2 sm:grid-cols-3">
+                      <div className="flex flex-wrap gap-2">
                         <Button
                           type="button"
                           variant="outline"
@@ -1077,7 +1082,7 @@ export function SettingsDialog({
                           <Trash2 className="h-4 w-4" /> Effacer
                         </Button>
                       </div>
-                    </div>
+                    </SettingsGroup>
                   </SettingsSection>
                 )}
               </div>
