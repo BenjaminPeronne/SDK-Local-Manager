@@ -13,6 +13,14 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.58.1",
+        "2026-12-02",
+        (
+            "Les libellés longs restent lisibles dans les menus déroulants, même dans une fenêtre étroite.",
+            "Dans l'onglet Activité, survoler « Copier le journal » ne fait plus apparaître de barre de défilement.",
+        ),
+    ),
+    (
         "0.58.0",
         "2026-12-02",
         (
