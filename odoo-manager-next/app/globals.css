@@ -52,6 +52,46 @@
 @tailwind components;
 @tailwind utilities;
 
+.modules-view-control.rt-SegmentedControlRoot {
+  --segmented-control-indicator-background-color: hsl(var(--foreground));
+}
+
+.modules-view-control .rt-SegmentedControlItem[data-state="on"] {
+  color: hsl(var(--background));
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .settings-panel :where(button, a[href], summary):not(:disabled, [aria-disabled="true"]) {
+    transition-property: scale, background-color, border-color, color, box-shadow, filter;
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
+  }
+
+  .settings-panel :where(button, a[href]):not(:disabled, [aria-disabled="true"]):hover {
+    scale: 1.025;
+  }
+
+  .settings-panel summary {
+    transform-origin: left center;
+  }
+
+  .settings-panel summary:hover {
+    scale: 1.01;
+  }
+
+  /* Partout ailleurs, même signal sur les vrais boutons et les onglets : ce qui grossit se clique.
+     Les lignes et cartes cliquables gardent leur fond au survol : agrandies, elles feraient bouger la page. */
+  :where(.rt-Button, .rt-IconButton, .rt-SegmentedControlItem, [role="tab"]):not(:disabled, [aria-disabled="true"]) {
+    transition-property: scale, background-color, border-color, color, box-shadow, filter;
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
+  }
+
+  :where(.rt-Button, .rt-IconButton, .rt-SegmentedControlItem, [role="tab"]):not(:disabled, [aria-disabled="true"]):hover {
+    scale: 1.04;
+  }
+}
+
 @layer components {
   /* Fenêtres : une grille sans colonnes déclarées prend la largeur de son contenu le plus large
      (l'adresse SSH d'un dépôt, sur une seule ligne) et pousse toute la fenêtre hors de l'écran.
@@ -162,8 +202,12 @@ body,
   background: transparent !important;
   padding-inline: 0.75rem;
 }
+/* Survol visible : texte foncé et trait gris, l'onglet actif garde son trait orange. */
 .app-tabs-underline [role="tab"]:hover {
   color: hsl(var(--foreground));
+}
+.app-tabs-underline [role="tab"]:not([data-state="active"]):not(:disabled):hover {
+  box-shadow: inset 0 -2px hsl(var(--border)) !important;
 }
 
 .font-mono {
