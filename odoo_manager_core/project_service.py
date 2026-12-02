@@ -323,17 +323,44 @@ DATABASE_EXPIRATION_DAYS = database_restore.DATABASE_EXPIRATION_DAYS
 # Adresse qui refuse aussitôt la connexion : Odoo n'envoie plus rien à odoo.com (contrat, utilisateurs…).
 PUBLISHER_WARRANTY_OFF = "publisher_warranty_url = http://127.0.0.1:9/"
 ODOO_STATE_MARKER = "odoo-manager-state:"
-# Même choix que le démarrage du serveur : le script `odoo` de l'image peut échouer (patch
-# LOG_ATTACHMENTS qui ne s'applique pas, « /usr/bin/env: bad interpreter » sur une copie RIKA),
-# alors que l'interpréteur du venv lance odoo-bin directement.
+# Odoo 15 découpe les DSN aux espaces. Utiliser le parseur libpq comme Odoo 16,
+# et garder le lanceur dans argv[0] pour les redémarrages et le processus gevent.
+ODOO_BIN = "/home/odoo/srv/server/odoo/odoo-bin"
+ODOO_DSN_LAUNCHER = f"""import os
+import sys
+
+os.environ["TZ"] = "UTC"
+__file__ = {ODOO_BIN!r}
+sys.path[0] = os.path.dirname(__file__)
+
+from odoo import sql_db
+from psycopg2.extensions import parse_dsn
+
+sql_db.ConnectionPool._dsn_to_dict = staticmethod(parse_dsn)
+with open(__file__, "rb") as entrypoint:
+    exec(compile(entrypoint.read(), __file__, "exec"))
+"""
+# Le script `odoo` de l'image peut échouer là où l'interpréteur du venv lance odoo-bin directement.
 ODOO_CLI_FUNCTION = (
-    "odoo_cli() { if [ -x /home/_venv/bin/python ] && [ -f /home/odoo/srv/server/odoo/odoo-bin ]; then "
-    '/home/_venv/bin/python /home/odoo/srv/server/odoo/odoo-bin "$@"; else odoo "$@"; fi; }; '
+    f"odoo_cli() ( if [ -x /home/_venv/bin/python ] && [ -f {ODOO_BIN} ]; then "
+    f"if grep -Fq 'def _dsn_to_dict(' {Path(ODOO_BIN).parent}/odoo/sql_db.py 2>/dev/null; then "
+    "dir=/tmp/odoo-manager; "
+    'mkdir -m 700 -p "$dir" && [ ! -L "$dir" ] && [ -O "$dir" ] && '
+    'tmp=$(mktemp "$dir/launcher.XXXXXX") || return 1; '
+    f'if ! printf "%s" {shlex.quote(ODOO_DSN_LAUNCHER)} > "$tmp" || ! mv -f "$tmp" "$dir/odoo-bin"; then '
+    'rm -f "$tmp"; return 1; fi; '
+    '/home/_venv/bin/python "$dir/odoo-bin" "$@"; '
+    f'else /home/_venv/bin/python {ODOO_BIN} "$@"; fi; '
+    'else odoo "$@"; fi ); '
 )
 # Serveur Odoo : odoo-bin ou le script `odoo` de l'image, lancé directement ou par python/bash.
 # Un simple chemin finissant par /odoo, `odoo shell` ou une commande module (--stop-after-init)
 # n'est pas un serveur : les confondre faisait croire Odoo démarré alors qu'il ne l'était pas.
 ODOO_SERVER_PROCESS_PATTERN = r"^([^ ]*/)?((python[0-9.]*|(ba|da)?sh)( +-[^ ]+)* +)?([^ ]*/)?odoo(-bin)?( |$)"
+ODOO_LEGACY_DSN_TRACE = re.compile(
+    r'/odoo/sql_db\.py", line \d+, in _dsn_to_dict\n[^\n]*\n'
+    r"ValueError: dictionary update sequence element #\d+ has length \d+; 2 is required"
+)
 ODOO_NON_SERVER_PROCESS_PATTERN = r"--stop-after-init|--no-http|odoo(-bin)? +shell( |$)"
 ODOO_SERVER_STATE_SCRIPT = (
     "if command -v ps >/dev/null 2>&1; then processes=$(ps -eo args); "
@@ -629,6 +656,10 @@ class MissingPythonDependency(OdooError):
         super().__init__(
             f"Odoo ne charge pas la base : le paquet Python « {self.package} » manque dans le conteneur. {reason}".strip()
         )
+
+
+class LegacyPostgresDsnError(OdooError):
+    """Un serveur Odoo utilise encore le parseur DSN historique."""
 
 
 def module_command_expected_seconds(modules):
@@ -1963,7 +1994,7 @@ class ProjectService:
             self.log(log, f"Chargement d'Odoo... {waited}s/{max_wait}s ({detail[0]})")
             attempt += 1
             if detail[0].startswith("HTTP 5"):
-                self.raise_for_registry_failure(container, log=log)
+                self.raise_for_odoo_startup_failure(container, log=log)
             state = self.odoo_server_state(container)
             if state in {"running", "unknown"}:
                 missing_since = None
@@ -1972,11 +2003,9 @@ class ProjectService:
                 if state.startswith("exited:") or waited - missing_since >= ODOO_PROCESS_GRACE_SECONDS:
                     raise self.odoo_stopped_error(container, state, "pendant son chargement", log=log)
             if waited >= max_wait:
-                self.odoo_startup_diagnostics(container, log=log)
-                raise RuntimeError(
-                    f"Odoo ne répond pas en HTTP dans son conteneur après {max_wait}s : le serveur tourne mais "
-                    "le chargement des modules n'aboutit pas. Consulte les logs Odoo affichés ci-dessus."
-                )
+                outputs = self.odoo_startup_diagnostics(container, log=log)
+                reason = self.odoo_startup_failure_reason(outputs)
+                raise RuntimeError(f"Odoo n'est pas prêt en HTTP après {max_wait}s ({detail[0]}). {reason}")
             sleep(3)
 
     def odoo_current_run_lines(self, container, tail=600):
@@ -1991,13 +2020,18 @@ class ProjectService:
         banners = [index for index, line in enumerate(lines) if "odoo: Odoo version" in line]
         return lines[banners[-1] :] if banners else lines
 
-    def raise_for_registry_failure(self, container, log=None):
-        """Arrête l'attente quand Odoo échoue à charger la base à chaque requête.
+    def raise_for_odoo_startup_failure(self, container, log=None):
+        """Détecte les échecs identifiables d'après le journal de démarrage.
 
         Une erreur 500 répétée n'est pas une lenteur : attendre dix minutes ne la corrige pas. Un
         paquet Python manquant est signalé à part, pour être installé automatiquement.
         """
         lines = self.odoo_current_run_lines(container)
+        last_trace = "\n".join(lines).rsplit("Traceback (most recent call last):", 1)[-1]
+        if ODOO_LEGACY_DSN_TRACE.search(last_trace):
+            raise LegacyPostgresDsnError(
+                "Odoo a échoué à lire les paramètres de sa connexion PostgreSQL (_dsn_to_dict)."
+            )
         failures = [index for index, line in enumerate(lines) if "Failed to load registry" in line]
         if not failures:
             return
@@ -2236,23 +2270,19 @@ class ProjectService:
         sleep = sleep or jobs.sleep
         container = f"odoo-{project}"
         self.block_odoo_pings(project, log=log)
+        launched = False
 
         def launch():
+            nonlocal launched
             mode = " sans workers cron" if disable_cron else ""
             self.log(log, f"Démarrage du serveur Odoo{mode} dans {container}...")
             cron_option = " --max-cron-threads=0" if disable_cron else ""
             launch_command = (
                 f"rm -f {ODOO_STARTUP_STATUS}; "
                 f": > {ODOO_STARTUP_LOG}; "
-                "if [ -x /home/_venv/bin/python ] && "
-                "[ -f /home/odoo/srv/server/odoo/odoo-bin ]; then "
-                "/home/_venv/bin/python /home/odoo/srv/server/odoo/odoo-bin "
-                "-c /home/odoo/srv/conf/odoo.conf "
-                f"--logfile=/home/odoo/srv/data/odoo.log{cron_option}; "
-                "else "
-                "odoo -c /home/odoo/srv/conf/odoo.conf "
-                f"--logfile=/home/odoo/srv/data/odoo.log{cron_option}; "
-                "fi "
+                f"{ODOO_CLI_FUNCTION}"
+                "odoo_cli -c /home/odoo/srv/conf/odoo.conf "
+                f"--logfile=/home/odoo/srv/data/odoo.log{cron_option} "
                 f">> {ODOO_STARTUP_LOG} 2>&1; "
                 "code=$?; "
                 f"printf '%s\\n' \"$code\" > {ODOO_STARTUP_STATUS}; "
@@ -2273,6 +2303,7 @@ class ProjectService:
             )
             if code != 0:
                 raise RuntimeError("Impossible de démarrer le serveur Odoo dans le conteneur.")
+            launched = True
 
         state = self.odoo_server_state(container)
         for _ in range(3):
@@ -2292,15 +2323,20 @@ class ProjectService:
             try:
                 self.wait_odoo_http(container, log=log, sleep=sleep)
                 return
+            except LegacyPostgresDsnError:
+                if launched:
+                    self.odoo_startup_diagnostics(container, log=log)
+                    raise
+                self.log(log, "Relance du serveur Odoo avec le parseur PostgreSQL compatible.")
             except MissingPythonDependency as exc:
                 if exc.package in installed or len(installed) >= MAX_AUTOMATIC_PYTHON_INSTALLS:
                     raise
                 installed.append(exc.package)
                 self.log(log, f"Un module de la base a besoin du paquet Python {exc.package}, absent du conteneur.")
                 self.install_python_package(project, exc.package, log=log)
-                self.stop_odoo_server(project, log=log, sleep=sleep)
-                launch()
-                self.wait_odoo_port(container, log=log, sleep=sleep)
+            self.stop_odoo_server(project, log=log, sleep=sleep)
+            launch()
+            self.wait_odoo_port(container, log=log, sleep=sleep)
 
     def restart_odoo_server_after_failure(self, project, log=None):
         """Relance Odoo sans masquer l'erreur de l'opération qui a échoué."""

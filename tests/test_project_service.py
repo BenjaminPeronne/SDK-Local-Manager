@@ -949,7 +949,7 @@ class ProjectServiceTests(unittest.TestCase):
             for command, _cwd in self.runner.streams
             if command[1:3] == ["exec", "-e"] and "LOG_ATTACHMENTS=False" in command
         )
-        self.assertEqual(launch[-1].count("--max-cron-threads=0"), 2)
+        self.assertEqual(launch[-1].count("--max-cron-threads=0"), 1)
 
     def make_traefik_service(self, compose_text):
         traefik = self.root / "docker-local-tools" / "traefik"
@@ -2586,6 +2586,13 @@ BROKEN_REGISTRY_LOG = (
     )
     * 3
 )
+BROKEN_DSN_LOG = """2026-12-02 14:34:14,000 424 INFO ? odoo: Odoo version 15.0
+2026-12-02 14:34:14,299 424 ERROR ? werkzeug: Error on request:
+Traceback (most recent call last):
+  File "/home/odoo/srv/server/odoo/odoo/sql_db.py", line 719, in _dsn_to_dict
+    return dict(value.split('=', 1) for value in dsn.strip().split())
+ValueError: dictionary update sequence element #3 has length 1; 2 is required - - -
+"""
 
 
 class OdooStartupRepairTests(unittest.TestCase):
@@ -2627,6 +2634,31 @@ class OdooStartupRepairTests(unittest.TestCase):
 
         with self.assertRaisesRegex(OdooError, r"n'arrive pas à ouvrir la base \(3 essais\).*ir_module_module"):
             self.service.wait_odoo_http("odoo-DEMO", log=lambda _line: None, sleep=lambda _seconds: None)
+
+    def test_start_relaunches_a_running_server_with_the_broken_dsn_parser(self):
+        self.odoo_log = BROKEN_DSN_LOG
+        self.http_answers = [(1, "HTTP 500"), (0, "HTTP 303")]
+        self.runner.odoo_states = ["running", "running", "absent"]
+
+        self.service.start_odoo_server("DEMO", sleep=lambda _seconds: None)
+
+        commands = [command for command, _cwd in self.runner.streams]
+        stop = next(index for index, command in enumerate(commands) if "pkill" in command[-1])
+        launch = next(index for index, command in enumerate(commands) if "LOG_ATTACHMENTS=False" in command)
+        self.assertLess(stop, launch)
+        self.assertIn("staticmethod(parse_dsn)", commands[launch][-1])
+
+    def test_start_reports_the_dsn_error_without_restarting_a_fresh_process(self):
+        self.runner.odoo_server_running = False
+        self.odoo_log = BROKEN_DSN_LOG
+        self.http_answers = [(1, "HTTP 500")]
+
+        with self.assertRaisesRegex(OdooError, "connexion PostgreSQL"):
+            self.service.start_odoo_server("DEMO", sleep=lambda _seconds: None)
+
+        commands = [command for command, _cwd in self.runner.streams]
+        self.assertEqual(1, sum("LOG_ATTACHMENTS=False" in command for command in commands))
+        self.assertFalse(any("pkill" in command[-1] for command in commands))
 
     def test_start_installs_the_missing_package_records_it_and_relaunches_odoo(self):
         self.runner.odoo_server_running = False
