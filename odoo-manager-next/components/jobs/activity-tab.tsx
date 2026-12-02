@@ -418,6 +418,7 @@ export function ActivityTab({
         </div>
 
         <RefinedPanel
+          data-hover-scale="off"
           className={cn("rounded-[14px]", stretchOutput && "flex min-h-0 flex-col")}
           style={stretchOutput ? { height: availableHeight ?? undefined } : undefined}
         >

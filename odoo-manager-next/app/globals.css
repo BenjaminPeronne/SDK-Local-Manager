@@ -50,6 +50,37 @@
 
 @tailwind base;
 @tailwind components;
+
+.rt-DropdownMenuContent {
+  max-width: var(--radix-dropdown-menu-content-available-width);
+}
+
+.rt-SelectContent[data-side] {
+  max-width: var(--radix-select-content-available-width);
+}
+
+.rt-BaseMenuItem,
+.rt-BaseMenuLabel {
+  min-height: var(--base-menu-item-height);
+  flex-shrink: 0;
+}
+
+.rt-SelectItem {
+  min-height: var(--select-item-height);
+}
+
+.rt-BaseMenuItem,
+.rt-BaseMenuLabel,
+.rt-SelectItem {
+  height: auto;
+  padding-block: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.rt-BaseMenuItem > svg {
+  flex-shrink: 0;
+}
+
 @tailwind utilities;
 
 .modules-view-control.rt-SegmentedControlRoot {
@@ -79,15 +110,18 @@
     scale: 1.01;
   }
 
-  /* Partout ailleurs, même signal sur les vrais boutons et les onglets : ce qui grossit se clique.
-     Les lignes et cartes cliquables gardent leur fond au survol : agrandies, elles feraient bouger la page. */
+  /* L'agrandissement peut créer un débordement dans un panneau défilant. */
   :where(.rt-Button, .rt-IconButton, .rt-SegmentedControlItem, [role="tab"]):not(:disabled, [aria-disabled="true"]) {
     transition-property: scale, background-color, border-color, color, box-shadow, filter;
     transition-duration: 150ms;
     transition-timing-function: ease-out;
   }
 
-  :where(.rt-Button, .rt-IconButton, .rt-SegmentedControlItem, [role="tab"]):not(:disabled, [aria-disabled="true"]):hover {
+  :where(.rt-Button, .rt-IconButton, .rt-SegmentedControlItem, [role="tab"]):not(
+      :disabled,
+      [aria-disabled="true"],
+      :where([data-hover-scale="off"] *)
+    ):hover {
     scale: 1.04;
   }
 }
