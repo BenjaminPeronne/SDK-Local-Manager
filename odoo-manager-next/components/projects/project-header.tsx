@@ -314,7 +314,8 @@ export function ProjectHeader({
         >
           <Button
             className="w-full whitespace-nowrap rounded-r-none px-3"
-            variant="default"
+            // Une seule action pleine dans l'en-tête : « Démarrer » quand il est affiché, sinon « Ouvrir Odoo ».
+            variant={showStopButton ? "default" : "outline"}
             disabled={
               !selectedProjectReady || !selectedProjectOnline || openingOdoo || Boolean(selectedProjectLifecycleJob)
             }

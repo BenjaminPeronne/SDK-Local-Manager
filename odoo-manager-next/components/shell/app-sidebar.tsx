@@ -594,8 +594,8 @@ export function AppSidebar({
               <Button
                 key={scope}
                 size="sm"
-                variant={projectScope === scope ? "default" : "ghost"}
-                className="min-h-8 px-1.5 py-1 text-xs"
+                variant="ghost"
+                className="min-h-8 px-1.5 py-1 text-xs aria-pressed:bg-foreground aria-pressed:text-background aria-pressed:hover:bg-foreground aria-pressed:active:bg-foreground"
                 aria-pressed={projectScope === scope}
                 onClick={() => setProjectScope(scope)}
               >
@@ -767,7 +767,8 @@ export function AppSidebar({
               openUrl={openUrl}
             />
           )}
-          <Button className="col-span-2 w-full" onClick={openCreateProjectDialog}>
+          {/* Teinté : l'action pleine de l'écran est celle du projet ouvert. */}
+          <Button className="col-span-2 w-full" variant="accent" onClick={openCreateProjectDialog}>
             <FolderPlus className="h-4 w-4" />
             Nouveau projet
           </Button>

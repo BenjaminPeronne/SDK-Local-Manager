@@ -281,7 +281,8 @@ export function DatabasesTab({
                 <Upload className="h-4 w-4" />
                 Restaurer
               </Button>
-              <Button disabled={!selectedProjectReady} onClick={() => setCreateDbOpen(true)}>
+              {/* Action principale de l'onglet : teintée, l'action pleine reste celle de l'en-tête. */}
+              <Button variant="accent" disabled={!selectedProjectReady} onClick={() => setCreateDbOpen(true)}>
                 <PlusCircle className="h-4 w-4" />
                 Créer une base
               </Button>
@@ -304,7 +305,8 @@ export function DatabasesTab({
                 {checked.length > 0 && (
                   <Button
                     size="sm"
-                    variant="destructive"
+                    variant="outline"
+                    className="text-destructive"
                     disabled={loading || submittingDeletion || !projectName}
                     onClick={() => setDatabasesToDrop(checked)}
                   >

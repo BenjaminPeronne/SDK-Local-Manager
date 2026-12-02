@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { CalendarPlus, Loader2, Timer, Trash2 } from "lucide-react";
 import { deletionLabel, deletionMoment, type UpcomingDeletion } from "@/lib/retention";
+import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -237,9 +238,10 @@ function RetentionDialog({
             </p>
           )}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {/* Rouge plein seulement pour confirmer : avant, la suppression ne doit pas passer devant « Garder ». */}
             <Button
-              className="w-full"
-              variant="destructive"
+              className={cn("w-full", !confirmDelete && "text-destructive")}
+              variant={confirmDelete ? "destructive" : "outline"}
               disabled={busy || !selected.length}
               onClick={() => (confirmDelete ? void deleteSelected() : setConfirmDelete(true))}
             >

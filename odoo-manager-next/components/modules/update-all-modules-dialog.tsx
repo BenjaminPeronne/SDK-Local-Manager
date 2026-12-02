@@ -336,7 +336,8 @@ export function UpdateAllModulesDialog({
               ))}
             </div>
             <Button
-              variant="destructive"
+              variant="outline"
+              className="text-destructive"
               disabled={!missingModulesToIgnore.size || loading}
               onClick={ignoreSelectedMissingModulesLocally}
             >

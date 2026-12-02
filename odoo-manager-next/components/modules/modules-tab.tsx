@@ -272,8 +272,8 @@ export function ModulesTab({
                     Menus non modaux : le verrou de défilement de Radix détache l'en-tête et la barre latérale collés. */}
       <DropdownMenu.Root modal={false}>
         <DropdownMenu.Trigger>
-          {/* Une seule action pleine : la mise à jour quand des modules l'attendent, sinon l'ajout. */}
-          <Button disabled={!selectedProjectReady} variant={modulesToUpgrade.length > 0 ? "outline" : "default"}>
+          {/* Action principale de l'onglet, teintée : la mise à jour passe devant quand des modules l'attendent. */}
+          <Button disabled={!selectedProjectReady} variant={modulesToUpgrade.length > 0 ? "outline" : "accent"}>
             <PlusCircle className="h-4 w-4" />
             Ajouter des modules
             <ChevronDown className="h-4 w-4" />
@@ -415,6 +415,7 @@ export function ModulesTab({
           </DialogContent>
         </Dialog>
         <SegmentedControl.Root
+          className="modules-view-control"
           size="3"
           value={moduleFilters.view}
           onValueChange={(value) => moduleFilters.setView(value as ModuleView)}
@@ -478,6 +479,7 @@ export function ModulesTab({
       )}
       {modulesToUpgrade.length > 0 && (
         <Button
+          variant="accent"
           disabled={!selectedProjectReady || !canUseDb || loading}
           title={canUseDb ? undefined : "Choisis une base pour mettre à jour les modules"}
           onClick={() => moduleSelectionBarProps.onUpdate(modulesToUpgrade)}
