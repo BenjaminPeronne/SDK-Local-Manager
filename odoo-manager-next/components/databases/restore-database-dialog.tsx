@@ -17,8 +17,9 @@ import { FilePicker } from "@/components/ui/file-picker";
 import { Input } from "@/components/ui/input";
 import { RemoteBackupPicker } from "@/components/databases/remote-backup-picker";
 import { SimplifiedNeutralizationNotice } from "@/components/databases/simplified-neutralization-notice";
-import { databaseNameError } from "@/lib/database-name";
+import { databaseNameError, databaseNameFromBackupFile } from "@/lib/database-name";
 import { formatBytes } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 export function RestoreDatabaseDialog({
   open,
@@ -40,8 +41,18 @@ export function RestoreDatabaseDialog({
   const [file, setFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [dragging, setDragging] = useState(false);
   const submittingRef = useRef(false);
   const nameError = databaseNameError(db, project?.databases);
+  const backupChosen = source === "sudokeys" ? Boolean(remoteBackup) : Boolean(file);
+  // Ce qui manque encore, dit à côté du bouton grisé : sinon on ne sait pas pourquoi il ne répond pas.
+  const missing = !backupChosen
+    ? source === "sudokeys"
+      ? "Choisis une sauvegarde Sudokeys pour continuer."
+      : "Choisis ou dépose un fichier ZIP pour continuer."
+    : nameError
+      ? "Corrige le nom de la nouvelle base pour continuer."
+      : "";
 
   useEffect(() => {
     setDb("");
@@ -49,6 +60,11 @@ export function RestoreDatabaseDialog({
     setRemoteBackup(null);
     setProgress(0);
   }, [project?.name]);
+
+  function selectFile(next: File | null) {
+    setFile(next);
+    if (next && !db.trim()) setDb(databaseNameFromBackupFile(next.name, project?.databases));
+  }
 
   function selectRemoteBackup(backup: RemoteBackup | null) {
     setRemoteBackup(backup);
@@ -137,15 +153,33 @@ export function RestoreDatabaseDialog({
             {source === "sudokeys" ? (
               <RemoteBackupPicker selected={remoteBackup} disabled={submitting} onSelect={selectRemoteBackup} />
             ) : (
-              <div className="grid min-w-0 gap-1.5 text-sm font-medium">
+              <div
+                className={cn(
+                  "grid min-w-0 gap-1.5 rounded-md text-sm font-medium",
+                  dragging && "outline-dashed outline-2 outline-offset-4 outline-primary",
+                )}
+                onDragOver={(event) => {
+                  if (submitting) return;
+                  event.preventDefault();
+                  setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setDragging(false);
+                  const dropped = event.dataTransfer.files[0];
+                  if (!submitting && dropped && /\.zip$/i.test(dropped.name)) selectFile(dropped);
+                }}
+              >
                 <label htmlFor="database-backup-file">Sauvegarde ZIP Odoo</label>
                 <FilePicker
                   id="database-backup-file"
                   accept=".zip,application/zip"
                   file={file}
                   buttonLabel="Choisir une sauvegarde"
+                  emptyLabel="ou dépose le fichier ZIP ici"
                   disabled={submitting}
-                  onChange={(event) => setFile(event.target.files?.[0] || null)}
+                  onChange={(event) => selectFile(event.target.files?.[0] || null)}
                 />
                 {file && (
                   <span className="break-all text-xs font-normal text-muted-foreground">
@@ -190,10 +224,14 @@ export function RestoreDatabaseDialog({
               <span>
                 <span className="block font-medium">Neutraliser la base pour les tests</span>
                 <span className="mt-0.5 block text-xs text-muted-foreground">
-                  Recommandé en local : contrôle notamment les tâches planifiées, les serveurs de messagerie et la
-                  synchronisation bancaire. Certaines connexions propres aux modules peuvent rester actives :
-                  vérifie-les avant d’utiliser la base. La restauration est toujours déclarée comme une copie.
+                  Recommandé : pas d’e-mails envoyés ni de tâches automatiques.
                 </span>
+                <details className="mt-1 text-xs text-muted-foreground">
+                  <summary className="w-fit cursor-pointer font-medium text-foreground">En savoir plus</summary>
+                  Contrôle notamment les tâches planifiées, les serveurs de messagerie et la synchronisation bancaire.
+                  Certaines connexions propres aux modules peuvent rester actives : vérifie-les avant d’utiliser la
+                  base. La restauration est toujours déclarée comme une copie.
+                </details>
               </span>
             </label>
 
@@ -208,9 +246,11 @@ export function RestoreDatabaseDialog({
               <dt className="text-muted-foreground">Projet</dt>
               <dd className="break-all font-medium">{project?.name || "Non sélectionné"}</dd>
               <dt className="text-muted-foreground">Nouvelle base</dt>
-              <dd className="break-all font-medium">{db || "Nom à renseigner"}</dd>
+              <dd className={cn("break-all font-medium", (!db || nameError) && "text-amber-700 dark:text-amber-400")}>
+                {db || "Nom à renseigner"}
+              </dd>
               <dt className="text-muted-foreground">Sauvegarde</dt>
-              <dd className="break-all">
+              <dd className={cn("break-all", !backupChosen && "font-medium text-amber-700 dark:text-amber-400")}>
                 {source === "computer"
                   ? file
                     ? `${file.name} · ${formatBytes(file.size)}`
@@ -223,12 +263,8 @@ export function RestoreDatabaseDialog({
               <dd>{neutralize ? "Activée" : "Désactivée"}</dd>
             </dl>
             <p className="mt-3 text-xs text-muted-foreground">
-              Le serveur Odoo du projet sera arrêté temporairement pendant la restauration ; ses autres bases seront
-              alors indisponibles.
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Après le lancement, suis les étapes dans Activité. En cas d’arrêt, le gestionnaire tentera de nettoyer la
-              base partielle et indiquera le résultat dans le journal.
+              Odoo est arrêté pendant la restauration, ses autres bases sont alors indisponibles. Le suivi s’affiche
+              dans Activité.
             </p>
             {!neutralize && (
               <p className="mt-2 text-xs font-medium text-destructive">
@@ -272,6 +308,9 @@ export function RestoreDatabaseDialog({
           )}
 
           <DialogFooter>
+            {missing && !submitting && (
+              <p className="text-sm text-muted-foreground sm:mr-auto sm:self-center">{missing}</p>
+            )}
             <Button variant="outline" disabled={submitting} onClick={() => onOpenChange(false)}>
               Annuler
             </Button>
@@ -290,8 +329,8 @@ export function RestoreDatabaseDialog({
               {submitting
                 ? "Préparation de la restauration…"
                 : source === "sudokeys"
-                  ? "Récupérer et restaurer la base"
-                  : "Restaurer la base"}
+                  ? `Récupérer et restaurer ${db && !nameError ? db : "la base"}`
+                  : `Restaurer ${db && !nameError ? db : "la base"}`}
             </Button>
           </DialogFooter>
         </div>
