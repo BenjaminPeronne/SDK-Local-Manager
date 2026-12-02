@@ -4,7 +4,14 @@ import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import type { Job, Project } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 
 type DeleteProjectDialogProps = {
@@ -36,27 +43,34 @@ export function DeleteProjectDialog({ createJob, onOpenChange, open, selectedPro
           autoCorrect="off"
           spellCheck={false}
         />
-        <Button
-          data-dialog-submit
-          variant="destructive"
-          disabled={
-            !selectedProject || deleteConfirm.trim().toLowerCase() !== selectedProject.name.toLowerCase() || submitting
-          }
-          onClick={async () => {
-            // Un second clic pendant l'envoi lancerait une deuxième suppression, vouée à échouer.
-            setSubmitting(true);
-            try {
-              await createJob("delete_project", { project: selectedProject?.name });
-              setDeleteConfirm("");
-              onOpenChange(false);
-            } finally {
-              setSubmitting(false);
+        <DialogFooter>
+          <Button variant="outline" disabled={submitting} onClick={() => onOpenChange(false)}>
+            Annuler
+          </Button>
+          <Button
+            data-dialog-submit
+            variant="destructive"
+            disabled={
+              !selectedProject ||
+              deleteConfirm.trim().toLowerCase() !== selectedProject.name.toLowerCase() ||
+              submitting
             }
-          }}
-        >
-          <Trash2 className="h-4 w-4" />
-          Supprimer
-        </Button>
+            onClick={async () => {
+              // Un second clic pendant l'envoi lancerait une deuxième suppression, vouée à échouer.
+              setSubmitting(true);
+              try {
+                await createJob("delete_project", { project: selectedProject?.name });
+                setDeleteConfirm("");
+                onOpenChange(false);
+              } finally {
+                setSubmitting(false);
+              }
+            }}
+          >
+            <Trash2 className="h-4 w-4" />
+            Supprimer
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

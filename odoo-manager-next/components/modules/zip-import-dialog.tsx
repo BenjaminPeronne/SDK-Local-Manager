@@ -6,7 +6,14 @@ import { api } from "@/lib/api";
 import type { ExternalLogView, Job, Project, Toast, ZipInspection } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { FilePicker } from "@/components/ui/file-picker";
 import { Input } from "@/components/ui/input";
 
@@ -279,10 +286,15 @@ export function ZipImportDialog({
               </span>
             </span>
           </label>
-          <Button onClick={importZip} disabled={loading || inspectingZip || !selectedZipModules.size}>
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileArchive className="h-4 w-4" />}
-            Importer {selectedZipModules.size || ""} module(s)
-          </Button>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Annuler
+            </Button>
+            <Button onClick={importZip} disabled={loading || inspectingZip || !selectedZipModules.size}>
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileArchive className="h-4 w-4" />}
+              Importer {selectedZipModules.size || ""} module(s)
+            </Button>
+          </DialogFooter>
         </div>
       </DialogContent>
     </Dialog>

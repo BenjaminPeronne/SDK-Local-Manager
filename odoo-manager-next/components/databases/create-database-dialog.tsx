@@ -5,7 +5,14 @@ import { Database, Loader2 } from "lucide-react";
 import type { Project } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { HintTooltip } from "@/components/common/hint-tooltip";
 import { DefaultPasswordInput } from "@/components/common/default-password-input";
@@ -202,14 +209,19 @@ export function CreateDatabaseDialog({
             Renseigne les identifiants et les deux mots de passe pour créer la base.
           </p>
         )}
-        <Button
-          data-dialog-submit
-          disabled={!project || Boolean(nameError) || langError || countryError || accessIncomplete || submitting}
-          onClick={() => void submit()}
-        >
-          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Database className="h-4 w-4" />}
-          {submitting ? "Lancement de la création…" : "Créer la base"}
-        </Button>
+        <DialogFooter>
+          <Button variant="outline" disabled={submitting} onClick={() => onOpenChange(false)}>
+            Annuler
+          </Button>
+          <Button
+            data-dialog-submit
+            disabled={!project || Boolean(nameError) || langError || countryError || accessIncomplete || submitting}
+            onClick={() => void submit()}
+          >
+            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Database className="h-4 w-4" />}
+            {submitting ? "Lancement de la création…" : "Créer la base"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

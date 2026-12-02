@@ -111,6 +111,13 @@ export function CreateProjectDialog({
   const [step, setStep] = useState(0);
   const contentRef = useRef<HTMLDivElement>(null);
   const sourceGroup = useId();
+  // Étape Source : le choix coché prend le focus, les flèches passent d'une source à l'autre sans clic préalable.
+  useEffect(() => {
+    if (!open || !guided || step !== 1) return;
+    contentRef.current
+      ?.querySelector<HTMLInputElement>(`input[name="${CSS.escape(sourceGroup)}"]:checked`)
+      ?.focus({ preventScroll: true });
+  }, [open, guided, step, sourceGroup]);
   const [name, setName] = useState("");
   const [versionChoice, setVersion] = useState("19.0");
   // RIKA : la version vient de la copie ; le choix manuel ne sert que si la copie ne la donne pas.
@@ -342,7 +349,7 @@ export function CreateProjectDialog({
                     />
                     <span
                       className={cn(
-                        "flex h-full items-center gap-3 rounded-xl border bg-card p-4 peer-checked:border-primary peer-checked:bg-selected peer-focus-visible:ring-2 peer-focus-visible:ring-ring",
+                        "flex h-full items-center gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-primary/50 hover:bg-hover peer-checked:border-primary peer-checked:bg-selected peer-focus-visible:ring-2 peer-focus-visible:ring-ring",
                         !guided && "gap-2 rounded-lg px-2.5 py-2",
                       )}
                     >

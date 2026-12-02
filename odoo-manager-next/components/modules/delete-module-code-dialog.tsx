@@ -5,7 +5,14 @@ import { PackageX } from "lucide-react";
 import type { Job, Project } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 type DeleteModuleCodeDialogProps = {
   canUseDb: boolean;
@@ -85,14 +92,19 @@ export function DeleteModuleCodeDialog({
             </span>
           </span>
         </label>
-        <Button
-          variant="destructive"
-          disabled={!pendingDeleteCodeModules.length || loading}
-          onClick={confirmDeleteCode}
-        >
-          <PackageX className="h-4 w-4" />
-          Confirmer la suppression du projet
-        </Button>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Annuler
+          </Button>
+          <Button
+            variant="destructive"
+            disabled={!pendingDeleteCodeModules.length || loading}
+            onClick={confirmDeleteCode}
+          >
+            <PackageX className="h-4 w-4" />
+            Confirmer la suppression du projet
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

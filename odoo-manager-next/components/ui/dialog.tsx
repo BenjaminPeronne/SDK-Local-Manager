@@ -106,7 +106,18 @@ export const DialogDescription = React.forwardRef<
 ));
 DialogDescription.displayName = "DialogDescription";
 
-/** Boutons de fin de fenêtre : empilés sur mobile, action principale à droite sur écran large. */
+/**
+ * Boutons de fin de fenêtre : empilés sur mobile, action principale à droite sur écran large.
+ * Collés en bas d'une fenêtre qui défile : l'action reste visible sans chercher sous le pli.
+ */
 export function DialogFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", className)} {...props} />;
+  return (
+    <div
+      className={cn(
+        "sticky bottom-[calc(-1*var(--dialog-content-padding))] z-10 -mx-[var(--dialog-content-padding)] -mb-[var(--dialog-content-padding)] flex flex-col-reverse gap-2 border-t bg-[var(--color-panel-solid)] px-[var(--dialog-content-padding)] py-4 sm:flex-row sm:justify-end",
+        className,
+      )}
+      {...props}
+    />
+  );
 }

@@ -5,7 +5,14 @@ import { CloudDownload, HardDrive, Loader2, Upload } from "lucide-react";
 import type { Project, RemoteBackup, RestoreDatabasePayload, RestoreRemoteBackupPayload } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { FilePicker } from "@/components/ui/file-picker";
 import { Input } from "@/components/ui/input";
 import { RemoteBackupPicker } from "@/components/databases/remote-backup-picker";
@@ -103,7 +110,7 @@ export function RestoreDatabaseDialog({
             <h3 className="text-sm font-semibold">1. Choisir la source</h3>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="group" aria-label="Origine de la sauvegarde">
               <Button
-                variant={source === "computer" ? "secondary" : "outline"}
+                variant={source === "computer" ? "accent" : "outline"}
                 aria-pressed={source === "computer"}
                 disabled={submitting}
                 onClick={() => setSource("computer")}
@@ -112,7 +119,7 @@ export function RestoreDatabaseDialog({
                 Depuis mon ordinateur
               </Button>
               <Button
-                variant={source === "sudokeys" ? "secondary" : "outline"}
+                variant={source === "sudokeys" ? "accent" : "outline"}
                 aria-pressed={source === "sudokeys"}
                 disabled={submitting}
                 onClick={() => setSource("sudokeys")}
@@ -264,25 +271,29 @@ export function RestoreDatabaseDialog({
             </p>
           )}
 
-          <Button
-            data-dialog-submit
-            className="w-full"
-            disabled={!project || !(source === "sudokeys" ? remoteBackup : file) || Boolean(nameError) || submitting}
-            onClick={submit}
-          >
-            {submitting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : source === "sudokeys" ? (
-              <CloudDownload className="h-4 w-4" />
-            ) : (
-              <Upload className="h-4 w-4" />
-            )}
-            {submitting
-              ? "Préparation de la restauration…"
-              : source === "sudokeys"
-                ? "Récupérer et restaurer la base"
-                : "Restaurer la base"}
-          </Button>
+          <DialogFooter>
+            <Button variant="outline" disabled={submitting} onClick={() => onOpenChange(false)}>
+              Annuler
+            </Button>
+            <Button
+              data-dialog-submit
+              disabled={!project || !(source === "sudokeys" ? remoteBackup : file) || Boolean(nameError) || submitting}
+              onClick={submit}
+            >
+              {submitting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : source === "sudokeys" ? (
+                <CloudDownload className="h-4 w-4" />
+              ) : (
+                <Upload className="h-4 w-4" />
+              )}
+              {submitting
+                ? "Préparation de la restauration…"
+                : source === "sudokeys"
+                  ? "Récupérer et restaurer la base"
+                  : "Restaurer la base"}
+            </Button>
+          </DialogFooter>
         </div>
       </DialogContent>
     </Dialog>

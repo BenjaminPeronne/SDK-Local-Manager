@@ -4,7 +4,14 @@ import type { Dispatch, SetStateAction } from "react";
 import { Trash2 } from "lucide-react";
 import type { Job, Project } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 type UninstallModulesDialogProps = {
   createJob: (action: string, payload?: Record<string, unknown>) => Promise<Job | null>;
@@ -63,10 +70,19 @@ export function UninstallModulesDialog({
             <div key={name}>{name}</div>
           ))}
         </div>
-        <Button variant="destructive" disabled={!pendingUninstallModules.length || loading} onClick={confirmUninstall}>
-          <Trash2 className="h-4 w-4" />
-          Confirmer la désinstallation
-        </Button>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Annuler
+          </Button>
+          <Button
+            variant="destructive"
+            disabled={!pendingUninstallModules.length || loading}
+            onClick={confirmUninstall}
+          >
+            <Trash2 className="h-4 w-4" />
+            Confirmer la désinstallation
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
