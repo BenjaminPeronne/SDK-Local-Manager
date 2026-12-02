@@ -169,7 +169,7 @@ export function OnboardingDialog({
           <PrerequisiteRow
             ready={Boolean(systemStatus?.traefik?.running)}
             icon={Activity}
-            title="Traefik"
+            title="Accès aux projets dans le navigateur"
             detail={systemStatus?.traefik?.message || "Vérification en cours…"}
             action={
               systemStatus?.traefik && !systemStatus.traefik.running && !systemStatus.traefik.requires_docker ? (
@@ -178,7 +178,7 @@ export function OnboardingDialog({
                   variant="outline"
                   onClick={requestTraefikInstall}
                   disabled={!creationPrerequisites?.git_available || loading || traefikInstallRunning}
-                  title={!creationPrerequisites?.git_available ? "Installe Git avant Traefik" : undefined}
+                  title={!creationPrerequisites?.git_available ? "Installe Git avant de configurer l’accès aux projets" : undefined}
                 >
                   {traefikInstallRunning ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

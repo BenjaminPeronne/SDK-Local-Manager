@@ -8,8 +8,11 @@ import {
   ChevronRight,
   Copy,
   Database,
+  Folder,
   FolderInput,
+  FolderOpen,
   FolderPlus,
+  Inbox,
   Info,
   ListPlus,
   Loader2,
@@ -43,7 +46,6 @@ import { Input } from "@/components/ui/input";
 import { ChristmasHat } from "@/components/seasonal/christmas";
 import { BunnyEars } from "@/components/seasonal/easter";
 import { WitchHat } from "@/components/seasonal/halloween";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { UpdateBanner } from "@/components/shell/update-banner";
 import { ResourcesDialog } from "@/components/shell/resources-dialog";
 import { StopProjectButton } from "@/components/shell/stop-project-button";
@@ -140,6 +142,7 @@ export function AppSidebar({
   updateInstaller,
 }: AppSidebarProps) {
   const [projectsFilter, setProjectsFilter] = useState("");
+  const [projectScope, setProjectScope] = useState<"all" | "running" | "favorites">("all");
   const [workspaceCopied, setWorkspaceCopied] = useState(false);
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const [preferences, setPreferences] = useState(storedSidebarPreferences);
@@ -182,14 +185,14 @@ export function AppSidebar({
   function saveSections(next: ProjectSection[]) {
     savePreferences({ ...preferences, sections: { ...preferences.sections, [workspace]: next } });
   }
-  function submitSectionDialog(name: string) {
+  function submitSectionDialog(name: string, color?: string) {
     const editing = sectionDialog?.section;
     if (editing) {
-      saveSections(sections.map((section) => (section.id === editing.id ? { ...section, name } : section)));
+      saveSections(sections.map((section) => (section.id === editing.id ? { ...section, name, color } : section)));
       return;
     }
     const id = newSectionId();
-    const created = [...sections, { id, name, projects: [], collapsed: false }];
+    const created = [...sections, { id, name, projects: [], collapsed: false, color }];
     saveSections(sectionDialog?.project ? moveProjectToSection(created, sectionDialog.project, id) : created);
   }
   function savePreferences(next: SidebarPreferences) {
@@ -229,6 +232,11 @@ export function AppSidebar({
     const query = projectsFilter.trim().toLowerCase();
     return (overview?.projects || [])
       .filter((project) => !query || project.name.toLowerCase().includes(query))
+      .filter((project) =>
+        projectScope === "running"
+          ? project.odoo_status === "running" && !odooServerStopped(project)
+          : projectScope === "all" || favorites.includes(project.name),
+      )
       .sort((left, right) => {
         // Favoris d’abord, puis projets allumés dans chaque groupe (voir projectListRank). À priorité
         // égale, le tri stable conserve l’ordre du serveur et évite les déplacements inutiles.
@@ -238,9 +246,10 @@ export function AppSidebar({
           projectListRank(project, projectLifecycleJobs.has(`Démarrer ${project.name}`));
         return rank(right) - rank(left);
       });
-  }, [overview, projectsFilter, favorites, projectLifecycleJobs]);
+  }, [overview, projectsFilter, projectScope, favorites, projectLifecycleJobs]);
 
-  const searchActive = Boolean(projectsFilter.trim());
+  const filterActive = Boolean(projectsFilter.trim()) || projectScope !== "all";
+  const visibleArrivals = projectScope === "all" ? pendingProjectArrivals : [];
   const projectGroups = groupProjectsBySection(filteredProjects, sections);
   const projectRow = (project: Project, sectionId: string | null) => {
     const running = project.odoo_status === "running";
@@ -387,7 +396,7 @@ export function AppSidebar({
               <StatusChip
                 tone={displayedRunning ? "odoo" : "warn"}
                 label={
-                  displayedRunning ? "Odoo allumé" : "Odoo arrêté : le conteneur tourne, Démarrer relance le serveur"
+                  displayedRunning ? "Odoo allumé" : "Odoo arrêté · Clique sur Démarrer pour le relancer"
                 }
               >
                 <OdooMark />
@@ -493,7 +502,6 @@ export function AppSidebar({
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              <ThemeToggle />
               <Button
                 size="icon"
                 variant="ghost"
@@ -509,9 +517,9 @@ export function AppSidebar({
           <div className="mt-1 flex min-w-0 items-center gap-2">
             <p
               className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
-              title={overview?.workspace || "Workspace local"}
+              title={overview?.workspace || "Dossier des projets"}
             >
-              {overview?.workspace ? workspaceLabel(overview.workspace) : "Workspace local"}
+              {overview?.workspace ? workspaceLabel(overview.workspace) : "Dossier des projets"}
             </p>
             {workspace && (
               <button
@@ -552,7 +560,7 @@ export function AppSidebar({
               </button>
             ) : (
               <Badge className="shrink-0" variant="destructive">
-                Docker off
+                Docker arrêté
               </Badge>
             )}
           </div>
@@ -577,9 +585,27 @@ export function AppSidebar({
               <ListPlus className="h-4 w-4" />
             </Button>
           </div>
+          <div className="mt-2 grid grid-cols-3 gap-1" role="group" aria-label="Filtrer les projets">
+            {([
+              ["all", "Tous"],
+              ["running", "Démarrés"],
+              ["favorites", "Favoris"],
+            ] as const).map(([scope, label]) => (
+              <Button
+                key={scope}
+                size="sm"
+                variant={projectScope === scope ? "default" : "ghost"}
+                className="min-h-8 px-1.5 py-1 text-xs"
+                aria-pressed={projectScope === scope}
+                onClick={() => setProjectScope(scope)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
         </div>
-        <div className="min-h-0 max-h-[260px] flex-1 space-y-1 overflow-auto px-2 py-2 sm:max-h-[340px] lg:max-h-none">
-          {pendingProjectArrivals.map((job) => (
+        <div className="min-h-0 max-h-[260px] flex-1 space-y-2 overflow-auto px-2 py-2 sm:max-h-[340px] lg:max-h-none">
+          {visibleArrivals.map((job) => (
             <div
               key={`creating-${job.id}`}
               className={cn(
@@ -612,9 +638,9 @@ export function AppSidebar({
               </button>
             </div>
           ))}
-          {!filteredProjects.length && !pendingProjectArrivals.length && (
+          {!filteredProjects.length && !visibleArrivals.length && (
             <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-              Aucun projet ne correspond à la recherche.
+              {filterActive ? "Aucun projet ne correspond aux filtres." : "Aucun projet dans ce dossier."}
             </p>
           )}
           {projectGroups.map(({ section, projects }) => {
@@ -628,7 +654,13 @@ export function AppSidebar({
                   className={cn("space-y-1 rounded-lg", dropTarget === "unfiled" && "bg-primary/[0.06]")}
                 >
                   {sections.length > 0 && (
-                    <p className="px-3 pb-0.5 pt-2 text-xs font-semibold text-muted-foreground">Autres projets</p>
+                    <p className="flex items-center gap-1.5 px-2 pb-0.5 pt-3 text-sm font-semibold">
+                      <Inbox className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      Autres projets
+                      <span className="rounded-full bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
+                        {projects.length}
+                      </span>
+                    </p>
                   )}
                   {projects.map((project) => projectRow(project, null))}
                   {!projects.length && (
@@ -639,9 +671,9 @@ export function AppSidebar({
                 </div>
               );
             }
-            // Recherche : les sections sans résultat disparaissent, les autres s'ouvrent.
-            if (searchActive && !projects.length) return null;
-            const expanded = searchActive || !section.collapsed;
+            // Pendant le filtrage, seules les sections avec des résultats s'ouvrent.
+            if (filterActive && !projects.length) return null;
+            const expanded = filterActive || !section.collapsed;
             // Repliée, la section garde visible le projet ouvert.
             const shown = expanded ? projects : projects.filter((project) => project.name === selectedProject?.name);
             const runningCount = projects.filter((project) => project.odoo_status === "running").length;
@@ -649,17 +681,18 @@ export function AppSidebar({
               <div
                 key={section.id}
                 {...dropZone(`section:${section.id}`, section.id)}
+                // Chaque section est un bloc à fond léger : on voit où elle commence et où elle finit.
                 className={cn(
-                  "space-y-1 rounded-lg",
+                  "space-y-1 rounded-lg border bg-muted/40 p-1",
                   dropTarget === `section:${section.id}` && "bg-primary/[0.06] ring-1 ring-inset ring-primary/40",
                 )}
               >
                 <div className="group flex items-center gap-1 rounded-md pr-1 hover:bg-hover">
                   <button
                     type="button"
-                    className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs font-semibold text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     aria-expanded={expanded}
-                    disabled={searchActive}
+                    disabled={filterActive}
                     onClick={() =>
                       saveSections(
                         sections.map((item) =>
@@ -669,12 +702,19 @@ export function AppSidebar({
                     }
                   >
                     {expanded ? (
-                      <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                     ) : (
-                      <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    )}
+                    {expanded ? (
+                      <FolderOpen className="h-4 w-4 shrink-0 text-primary" style={{ color: section.color }} aria-hidden="true" />
+                    ) : (
+                      <Folder className="h-4 w-4 shrink-0 text-primary" style={{ color: section.color }} aria-hidden="true" />
                     )}
                     <span className="truncate">{section.name}</span>
-                    <span className="shrink-0 font-normal tabular-nums">{projects.length}</span>
+                    <span className="shrink-0 rounded-full bg-background px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
+                      {projects.length}
+                    </span>
                     {!expanded && runningCount > 0 && (
                       <span className="ml-auto shrink-0 rounded px-1.5 py-0.5 font-medium text-[#714B67] ring-1 ring-inset ring-[#714B67]/30 dark:text-[#D8B4CF] dark:ring-[#C49BBB]/35">
                         {runningCount} allumé{runningCount > 1 ? "s" : ""}
@@ -684,8 +724,8 @@ export function AppSidebar({
                   <button
                     type="button"
                     className="shrink-0 rounded p-1 text-muted-foreground opacity-0 hover:bg-hover focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100 group-focus-within:opacity-100"
-                    title={`Renommer la section ${section.name}`}
-                    aria-label={`Renommer la section ${section.name}`}
+                    title={`Modifier la section ${section.name}`}
+                    aria-label={`Modifier la section ${section.name}`}
                     onClick={() => setSectionDialog({ section })}
                   >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -744,6 +784,7 @@ export function AppSidebar({
         open={sectionDialog !== null}
         onOpenChange={(open) => !open && setSectionDialog(null)}
         initialName={sectionDialog?.section?.name ?? ""}
+        initialColor={sectionDialog?.section?.color}
         project={sectionDialog?.project}
         onSubmit={submitSectionDialog}
       />

@@ -1,6 +1,6 @@
 "use client";
 
-import { type Dispatch, type ReactNode, type RefObject, type SetStateAction, useMemo, useState } from "react";
+import { type Dispatch, type ReactNode, type RefObject, type SetStateAction, useState } from "react";
 import { DropdownMenu } from "@radix-ui/themes";
 import {
   Bug,
@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { api, waitForJob } from "@/lib/api";
 import { isDesktopRuntime, openExternalUrl } from "@/lib/desktop-runtime";
-import { isJobActive, MIGRATION_JOB_PREFIX } from "@/lib/jobs";
+import { MIGRATION_JOB_PREFIX } from "@/lib/jobs";
 import { odooAccessUrl, odooServerStopped, type OdooDebugMode } from "@/lib/projects";
 import type {
   IotBoxStatus,
@@ -36,10 +36,10 @@ import { cn } from "@/lib/utils";
 import { MobileAccessDialog } from "@/components/projects/mobile-access-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type ProjectHeaderProps = {
   createJob: (action: string, payload?: Record<string, unknown>) => Promise<Job | null>;
-  jobs: Job[];
   loading: boolean;
   mailpit: MailpitStatus | undefined;
   iotbox: IotBoxStatus | undefined;
@@ -50,15 +50,19 @@ type ProjectHeaderProps = {
   projectHeaderCompact: boolean;
   projectHeaderRef: RefObject<HTMLElement | null>;
   pushToast: (kind: Toast["kind"], message: string) => void;
-  refreshAllViews: () => Promise<void>;
+  refreshAllViews?: () => Promise<void>;
+  chooseDatabase: (db: string) => void;
+  odooDatabases: string[];
   refreshOverview: () => Promise<void>;
   refreshSystemStatus: () => Promise<void>;
   schedule: (callback: () => void | Promise<void>, delay: number) => void;
   selectedDb: string;
   selectedProject: Project | undefined;
+  selectedProjectLifecycleJob: Job | undefined;
   selectedProjectOnline: boolean;
   selectedProjectReady: boolean;
   setOpeningOdoo: Dispatch<SetStateAction<boolean>>;
+  startProject: (project: Project) => Promise<void>;
   stickyHeader: boolean;
   /** Barre d'onglets de l'interface affinée, posée dans l'en-tête à côté des actions. */
   tabs?: ReactNode;
@@ -66,7 +70,6 @@ type ProjectHeaderProps = {
 
 export function ProjectHeader({
   createJob,
-  jobs,
   loading,
   mailpit,
   iotbox,
@@ -78,14 +81,18 @@ export function ProjectHeader({
   projectHeaderRef,
   pushToast,
   refreshAllViews,
+  chooseDatabase,
+  odooDatabases,
   refreshOverview,
   refreshSystemStatus,
   schedule,
   selectedDb,
   selectedProject,
+  selectedProjectLifecycleJob,
   selectedProjectOnline,
   selectedProjectReady,
   setOpeningOdoo,
+  startProject,
   stickyHeader,
   tabs,
 }: ProjectHeaderProps) {
@@ -98,28 +105,9 @@ export function ProjectHeader({
       (status) => status && status !== "absent" && status !== "docker off",
     ),
   );
-  const selectedProjectLifecycleJob = useMemo(
-    () =>
-      jobs.find(
-        (job) =>
-          // Une action en attente n'a pas commencé : l'en-tête montre celle qui s'exécute.
-          isJobActive(job) &&
-          selectedProject &&
-          (job.title === `Démarrer ${selectedProject.name}` || job.title === `Arrêter ${selectedProject.name}`),
-      ),
-    [jobs, selectedProject],
-  );
   const selectedProjectStarting = selectedProjectLifecycleJob?.title.startsWith("Démarrer ") ?? false;
   const selectedProjectStopping = selectedProjectLifecycleJob?.title.startsWith("Arrêter ") ?? false;
   const selectedOdooServerStopped = odooServerStopped(selectedProject);
-  async function requestStartProject() {
-    if (!selectedProject) return;
-    const job = await createJob("start_project", { project: selectedProject.name });
-    if (job) {
-      schedule(refreshOverview, 1800);
-      schedule(refreshSystemStatus, 2200);
-    }
-  }
   async function requestStopProject() {
     if (!selectedProject) return;
     const job = await createJob("stop_project", { project: selectedProject.name });
@@ -193,7 +181,7 @@ export function ProjectHeader({
   }
   async function requestOpenMailpit() {
     if (!mailpit?.url || !(await openExternalUrl(mailpit.url))) {
-      pushToast("error", "Impossible d'ouvrir Mailpit.");
+      pushToast("error", "Impossible d’ouvrir les e-mails de test.");
     }
   }
   async function requestStartMailpit() {
@@ -293,13 +281,18 @@ export function ProjectHeader({
     <Button
       key="start-project"
       className={actionWidth}
-      disabled={!selectedProjectReady || loading || Boolean(selectedProjectLifecycleJob)}
+      disabled={
+        !selectedProjectReady ||
+        loading ||
+        Boolean(selectedProjectLifecycleJob) ||
+        selectedProject?.odoo_status === "docker off"
+      }
       title={
         selectedOdooServerStopped
           ? "Le conteneur Odoo tourne, mais pas le serveur Odoo : Démarrer le relance."
           : undefined
       }
-      onClick={requestStartProject}
+      onClick={() => selectedProject && void startProject(selectedProject)}
     >
       {selectedProjectStarting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
       {selectedProjectStarting ? "Démarrage…" : "Démarrer"}
@@ -325,7 +318,7 @@ export function ProjectHeader({
             disabled={
               !selectedProjectReady || !selectedProjectOnline || openingOdoo || Boolean(selectedProjectLifecycleJob)
             }
-            aria-describedby="odoo-opening-target"
+            aria-describedby={odooDatabases.length ? "odoo-opening-target" : undefined}
             onClick={() => requestOpenOdoo()}
           >
             {openingOdoo ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}
@@ -338,44 +331,47 @@ export function ProjectHeader({
               className="-ml-px shrink-0 rounded-l-none px-2"
               variant="outline"
               disabled={!selectedProjectReady || !selectedProjectOnline || Boolean(selectedProjectLifecycleJob)}
-              title="Mode debug, e-mails et IoT Box"
-              aria-label="Ouvrir le menu des outils : debug, e-mails et IoT Box"
+              title="Mode développeur, e-mails de test et périphériques"
+              aria-label="Ouvrir les outils du projet"
             >
               <span>Outils</span>
               <ChevronDown className="h-4 w-4" />
             </Button>
           </DropdownMenu.Trigger>
-          <DropdownMenu.Content align="end" className="min-w-64">
+          <DropdownMenu.Content align="end" className="w-[min(22rem,calc(100vw-2rem))]">
             <DropdownMenu.Label>Ouvrir Odoo</DropdownMenu.Label>
             <DropdownMenu.Item
               disabled={!selectedProjectOnline || openingOdoo || Boolean(selectedProjectLifecycleJob)}
               onSelect={() => requestOpenOdoo("1")}
             >
               <Bug className="h-4 w-4" />
-              En mode debug
+              En mode développeur
             </DropdownMenu.Item>
             <DropdownMenu.Item
+              className="h-auto whitespace-normal py-2"
               disabled={!selectedProjectOnline || openingOdoo || Boolean(selectedProjectLifecycleJob)}
               onSelect={() => requestOpenOdoo("assets")}
             >
               <FileCode className="h-4 w-4" />
-              En mode debug avec assets
+              En mode développeur avec les fichiers JS et CSS non compressés
             </DropdownMenu.Item>
             <DropdownMenu.Item disabled={!selectedProjectOnline} onSelect={() => setMobileOpen(true)}>
               <Smartphone className="h-4 w-4" />
               Sur mobile (QR code)
             </DropdownMenu.Item>
             <DropdownMenu.Separator />
-            <DropdownMenu.Label>E-mails des bases neutralisées</DropdownMenu.Label>
+            <DropdownMenu.Label>E-mails de test</DropdownMenu.Label>
             {mailpit?.running ? (
-              <DropdownMenu.Item onSelect={requestOpenMailpit}>
+              <DropdownMenu.Item className="h-auto whitespace-normal py-2" onSelect={requestOpenMailpit}>
                 <Mail className="h-4 w-4" />
-                Voir les e-mails (Mailpit)
+                Voir les e-mails envoyés par les bases de test
               </DropdownMenu.Item>
             ) : (
               <DropdownMenu.Item disabled={!mailpit?.can_start || loading} onSelect={requestStartMailpit}>
                 <Mail className="h-4 w-4" />
-                {mailpit?.installed ? "Démarrer Mailpit" : "Installer Mailpit"}
+                {mailpit?.installed
+                  ? "Démarrer la boîte de réception de test"
+                  : "Installer la boîte de réception de test"}
               </DropdownMenu.Item>
             )}
             <DropdownMenu.Separator />
@@ -422,12 +418,12 @@ export function ProjectHeader({
               </DropdownMenu.Item>
             )}
             <DropdownMenu.Separator />
-            <DropdownMenu.Label>IoT Box virtuelle</DropdownMenu.Label>
+            <DropdownMenu.Label>Périphériques Odoo (IoT Box virtuelle)</DropdownMenu.Label>
             {iotboxHere ? (
               <>
                 <DropdownMenu.Item onSelect={requestOpenIotbox}>
                   <ExternalLink className="h-4 w-4" />
-                  Ouvrir la page de l&apos;IoT Box
+                  Voir les périphériques
                 </DropdownMenu.Item>
                 <DropdownMenu.Item disabled={loading} onSelect={() => void createJob("stop_iotbox")}>
                   <Square className="h-4 w-4" />
@@ -456,7 +452,9 @@ export function ProjectHeader({
                 onSelect={() => void createJob("link_iotbox", { project: selectedProject?.name, db: selectedDb })}
               >
                 <Plug className="h-4 w-4" />
-                {linkableDb ? `Relier l'IoT Box à ${selectedDb}` : "Relier l'IoT Box : choisis d'abord une base"}
+                {linkableDb
+                  ? `Associer les périphériques à ${selectedDb}`
+                  : "Choisis une base pour y associer les périphériques"}
               </DropdownMenu.Item>
             )}
           </DropdownMenu.Content>
@@ -471,16 +469,40 @@ export function ProjectHeader({
         project={selectedProject}
         refreshSystemStatus={refreshSystemStatus}
       />
-      <p id="odoo-opening-target" className="mt-1 max-w-[22rem] break-all text-xs text-muted-foreground">
-        {selectedDb && selectedDb !== "postgres" ? (
-          <>
-            Base : <span className="font-mono">{selectedDb}</span>
-          </>
-        ) : (
-          "Choix de la base dans Odoo"
-        )}
-      </p>
     </div>
+  );
+
+  const databaseSelector = selectedProjectOnline && odooDatabases.length > 0 && (
+    <div id="odoo-opening-target" className="flex min-w-0 flex-wrap items-center gap-2">
+      <label htmlFor="project-work-database" className="text-sm font-medium text-muted-foreground">
+        Base de travail
+      </label>
+      <Select value={selectedDb} onValueChange={chooseDatabase}>
+        <SelectTrigger id="project-work-database" placeholder="Choisir une base" className="w-full min-w-0 sm:w-56">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {odooDatabases.map((db) => (
+            <SelectItem key={db} value={db}>
+              {db}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+  const refreshButton = refreshAllViews && (
+    <Button
+      className={actionWidth}
+      size={tabs ? "icon" : "default"}
+      variant="outline"
+      title="Actualiser le projet"
+      aria-label="Actualiser le projet"
+      onClick={refreshAllViews}
+    >
+      <RefreshCcw className="h-4 w-4" />
+      {!tabs && "Actualiser"}
+    </Button>
   );
 
   if (tabs) {
@@ -495,19 +517,14 @@ export function ProjectHeader({
             projectHeaderCompact && "lg:pt-2.5",
           )}
         >
-          {titleBlock}
-          <div className="mt-3 flex flex-col-reverse gap-3 lg:flex-row lg:items-end lg:justify-between lg:gap-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {titleBlock}
+            {databaseSelector}
+          </div>
+          <div className="mt-3 flex flex-col-reverse gap-3 min-[1360px]:flex-row min-[1360px]:items-end min-[1360px]:justify-between min-[1360px]:gap-6">
             <div className="min-w-0 overflow-x-auto">{tabs}</div>
-            <div className="flex min-w-0 max-w-full shrink-0 flex-wrap items-start gap-2 lg:pb-2">
-              <Button
-                size="icon"
-                variant="outline"
-                title="Actualiser"
-                aria-label="Actualiser"
-                onClick={refreshAllViews}
-              >
-                <RefreshCcw className="h-4 w-4" />
-              </Button>
+            <div className="flex min-w-0 max-w-full shrink-0 flex-wrap items-start gap-2 min-[1360px]:pb-2">
+              {refreshButton}
               {startStopButton}
               {openOdooGroup}
             </div>
@@ -528,12 +545,17 @@ export function ProjectHeader({
           projectHeaderCompact && "lg:gap-3 lg:py-2 xl:items-center",
         )}
       >
-        {titleBlock}
-        <div className="grid w-full shrink-0 grid-cols-2 items-start gap-2 sm:grid-cols-[auto_auto_minmax(0,1fr)] xl:w-[540px]">
-          <Button className="w-full" variant="outline" onClick={refreshAllViews}>
-            <RefreshCcw className="h-4 w-4" />
-            Actualiser
-          </Button>
+        <div className="min-w-0 space-y-3">
+          {titleBlock}
+          {databaseSelector}
+        </div>
+        <div
+          className={cn(
+            "grid w-full shrink-0 grid-cols-2 items-start gap-2 xl:w-[540px]",
+            refreshButton ? "sm:grid-cols-[auto_auto_minmax(0,1fr)]" : "sm:grid-cols-[auto_minmax(0,1fr)]",
+          )}
+        >
+          {refreshButton}
           {startStopButton}
           {openOdooGroup}
         </div>

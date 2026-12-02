@@ -34,13 +34,13 @@ export function TraefikAction({
         onClick={requestLegacyTraefikStop}
       >
         {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Square className="h-4 w-4" />}
-        Arrêter l’ancien Traefik
+        Libérer le port utilisé par l’ancien Traefik
       </Button>
     );
   return (
     <Button className={className} size="sm" disabled={!dockerRunning || loading} onClick={requestTraefikInstall}>
       {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-      {traefik.installed ? "Démarrer Traefik" : "Installer Traefik"}
+      {traefik.installed ? "Rétablir l’accès aux projets" : "Configurer l’accès aux projets"}
     </Button>
   );
 }
@@ -55,7 +55,7 @@ export function TraefikNotice({ openSettingsDialog, traefik, ...actionProps }: T
     <Notice
       tone="info"
       icon={AlertTriangle}
-      title="Traefik n’est pas prêt"
+      title="Accès aux projets dans le navigateur indisponible"
       actions={
         <>
           <TraefikAction className="w-full sm:w-auto" traefik={traefik} {...actionProps} />

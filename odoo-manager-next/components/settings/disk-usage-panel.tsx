@@ -356,7 +356,7 @@ export function DiskUsagePanel({
           <Group
             icon={<HardDrive className="h-4 w-4 text-muted-foreground" />}
             title="Projets"
-            description="Taille de chaque projet : bases PostgreSQL, filestores et code."
+            description="Place utilisée par les bases, les fichiers joints et le code de chaque projet."
             total={projectsTotal}
           >
             <ul className="divide-y rounded-md border">
@@ -364,7 +364,7 @@ export function DiskUsagePanel({
                 <Row
                   key={row.name}
                   title={row.name}
-                  detail={`Bases ${formatBytes(row.databases_bytes)} · filestores ${formatBytes(row.filestore_bytes)} · code ${formatBytes(row.code_bytes)}`}
+                  detail={`Bases ${formatBytes(row.databases_bytes)} · fichiers joints ${formatBytes(row.filestore_bytes)} · code ${formatBytes(row.code_bytes)}`}
                   size={row.bytes}
                 />
               ))}

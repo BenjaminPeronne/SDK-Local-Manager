@@ -54,7 +54,7 @@ export function UninstallModulesDialog({
         <DialogHeader>
           <DialogTitle>Désinstaller les modules</DialogTitle>
           <DialogDescription>
-            Cette action désinstalle les modules de la base {selectedDb || "sélectionnée"}. Les dossiers addons et les
+            Cette action désinstalle les modules de la base {selectedDb || "sélectionnée"}. Les dossiers de code et les
             liens symboliques ne seront pas supprimés.
           </DialogDescription>
         </DialogHeader>

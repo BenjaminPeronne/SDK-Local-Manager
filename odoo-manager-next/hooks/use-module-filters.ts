@@ -36,11 +36,11 @@ function storedFilters(): Record<string, Filters> {
 }
 
 function storedModuleView(): ModuleView {
-  if (typeof window === "undefined") return "list";
+  if (typeof window === "undefined") return "repository";
   try {
-    return window.localStorage.getItem(MODULE_VIEW_STORAGE_KEY) === "repository" ? "repository" : "list";
+    return window.localStorage.getItem(MODULE_VIEW_STORAGE_KEY) === "list" ? "list" : "repository";
   } catch {
-    return "list";
+    return "repository";
   }
 }
 

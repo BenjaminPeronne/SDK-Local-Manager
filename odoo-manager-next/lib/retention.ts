@@ -2,9 +2,6 @@ import type { Project } from "./types";
 
 /** Les bases sont signalées une semaine avant leur suppression automatique, puis la veille. */
 export const RETENTION_WARNING_DAYS = 7;
-/** Couleur de l'échéance sur la carte d'une base : orange dans les deux semaines, rouge dans les trois jours. */
-export const RETENTION_SOON_DAYS = 14;
-export const RETENTION_URGENT_DAYS = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type RetentionTone = "muted" | "warning" | "danger";
@@ -39,11 +36,8 @@ export function deletionMoment(expiresAt: number) {
 export function deletionLabel(expiresAt: number, now = new Date()): { text: string; tone: RetentionTone } {
   if (expiresAt * 1000 <= now.getTime()) return { text: "Supprimée dès que possible", tone: "danger" };
   const days = daysUntil(expiresAt, now);
-  if (days === 0) return { text: "Supprimée aujourd’hui", tone: "danger" };
-  if (days === 1) return { text: "Supprimée demain", tone: "danger" };
-  if (days <= RETENTION_URGENT_DAYS) return { text: `Supprimée dans ${days} jours`, tone: "danger" };
-  if (days <= RETENTION_SOON_DAYS) return { text: `Supprimée dans ${days} jours`, tone: "warning" };
-  return { text: `Supprimée le ${deletionDate(expiresAt)}`, tone: "muted" };
+  const date = new Date(expiresAt * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+  return { text: `Conservée jusqu’au ${date}`, tone: days < RETENTION_WARNING_DAYS ? "warning" : "muted" };
 }
 
 /** Bases de tous les projets supprimées dans la semaine, la plus proche d'abord. */

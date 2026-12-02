@@ -20,7 +20,7 @@ export const REFINED_IDENTIFIER = "font-mono text-[0.8125rem] font-medium tracki
 // Les emplacements techniques passent sous le nom du module : la ligne n'a plus de colonne large dédiée.
 // Version et origine partagent une colonne. Les colonnes secondaires gardent une largeur fixe
 // pour aligner les lignes et laisser les actions sur une seule ligne.
-export const REFINED_MODULE_COLUMNS = "xl:grid-cols-[minmax(0,1fr)_110px_150px_200px]";
+export const REFINED_MODULE_COLUMNS = "xl:grid-cols-[minmax(0,1fr)_120px_110px_160px]";
 
 export function RefinedSectionHeader({
   title,

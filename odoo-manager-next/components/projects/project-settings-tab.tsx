@@ -43,7 +43,7 @@ export function ProjectSettingsTab({
         <SettingsGroup id="project-settings-general" title="Général">
           <RefinedPanel>
             <RefinedRow
-              title="Environnement"
+              title="Version et accès à Odoo"
               description={selectedProject?.odoo_version ? `Odoo ${selectedProject.odoo_version} · Docker` : "Docker"}
             >
               {selectedProject && (
@@ -65,16 +65,6 @@ export function ProjectSettingsTab({
               >
                 <CloudDownload className="h-4 w-4" />
                 Mettre à jour
-              </Button>
-            </RefinedRow>
-            <RefinedRow
-              className="border-t"
-              title="Mettre à jour tous les projets"
-              description="Même chose pour chaque projet, l'un après l'autre."
-            >
-              <Button variant="outline" onClick={() => createJob("update_all")}>
-                <CloudDownload className="h-4 w-4" />
-                Tout mettre à jour
               </Button>
             </RefinedRow>
           </RefinedPanel>

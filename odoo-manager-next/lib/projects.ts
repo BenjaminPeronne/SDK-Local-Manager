@@ -1,4 +1,4 @@
-import type { InstallGuide, ManagerSettings, Overview, Project, ProjectDiagnostics, SystemStatus } from "@/lib/types";
+import type { InstallGuide, Project, ProjectDiagnostics } from "@/lib/types";
 
 export function offlineDockerGuide(): InstallGuide {
   const platform = typeof navigator === "undefined" ? "" : navigator.userAgent.toLowerCase();
@@ -120,37 +120,6 @@ export function odooAccessUrl(project?: Project, db?: string, debug?: OdooDebugM
   }
 }
 
-export function fallbackManagerSettings(
-  current: ManagerSettings | null,
-  overview: Overview | null,
-  systemStatus: SystemStatus | null,
-): ManagerSettings {
-  return {
-    version: current?.version ?? 1,
-    workspace: current?.workspace || systemStatus?.workspace || overview?.workspace || "",
-    execution_mode: current?.execution_mode || systemStatus?.docker.execution_mode || "native",
-    wsl_distribution: current?.wsl_distribution || "",
-    docker_executable: current?.docker_executable || "docker",
-    traefik_directory: current?.traefik_directory || systemStatus?.traefik?.path || "",
-    allowed_origins: current?.allowed_origins ?? [],
-    active_browser_origins: current?.active_browser_origins,
-    docker_poll_interval: current?.docker_poll_interval || 10,
-    api_port: current?.api_port || 18765,
-    api_port_actual: current?.api_port_actual,
-    sticky_header: current?.sticky_header ?? false,
-    interface_icon: current?.interface_icon === "local" ? "local" : "manager",
-    interface_layout: current?.interface_layout === "classic" ? "classic" : "refined",
-    seasonal_decorations: current?.seasonal_decorations ?? true,
-    onboarding_completed: current?.onboarding_completed ?? false,
-    legacy_workspace: current?.legacy_workspace || "",
-    migration_banner_dismissed: current?.migration_banner_dismissed ?? false,
-    beta_interface_banner_dismissed: current?.beta_interface_banner_dismissed ?? false,
-    config_file: current?.config_file,
-    platform: current?.platform || systemStatus?.docker.platform || "",
-    workspace_exists: current?.workspace_exists ?? systemStatus?.workspace_exists,
-  };
-}
-
 /** `/mnt/d/Projets` → `D:\\Projets` : un chemin du disque Windows, affiché comme Windows l'écrit. */
 export function windowsPathFromMount(path: string) {
   const match = /^\/mnt\/([a-z])(?:\/(.*))?$/i.exec(path);
@@ -159,7 +128,7 @@ export function windowsPathFromMount(path: string) {
 }
 
 /** Section de la liste des projets, rangée dans les préférences du navigateur (une liste par dossier de projets). */
-export type ProjectSection = { id: string; name: string; projects: string[]; collapsed: boolean };
+export type ProjectSection = { id: string; name: string; projects: string[]; collapsed: boolean; color?: string };
 
 /**
  * Répartit les projets entre les sections, puis un dernier groupe `section: null` pour les projets

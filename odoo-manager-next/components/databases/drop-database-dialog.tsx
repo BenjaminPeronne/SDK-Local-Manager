@@ -38,8 +38,8 @@ export function DropDatabaseDialog({
           <DialogDescription>
             {project ? `Projet : ${project.name}. ` : ""}
             {multiple
-              ? "Les bases ci-dessous et leurs filestores seront supprimés définitivement. Saisis SUPPRIMER pour confirmer."
-              : "La base PostgreSQL et son filestore seront supprimés définitivement, même si Odoo n’arrive pas à l’ouvrir. Saisis le nom de la base pour confirmer."}
+              ? "Les bases ci-dessous et leurs fichiers joints seront supprimés définitivement. Saisis SUPPRIMER pour confirmer."
+              : "La base et ses fichiers joints seront supprimés définitivement, même si Odoo n’arrive pas à l’ouvrir. Saisis le nom de la base pour confirmer."}
           </DialogDescription>
         </DialogHeader>
         {multiple && (

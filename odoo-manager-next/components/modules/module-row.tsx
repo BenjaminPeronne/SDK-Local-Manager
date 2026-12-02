@@ -17,6 +17,7 @@ export type ModuleRowActions = {
   canUseDb: boolean;
   installModule: (name: string) => void;
   updateModule: (name: string) => void;
+  showUpdates: () => void;
   requestDeleteCode: (moduleNames: string[]) => void;
   requestTranslationReset: (moduleNames: string[]) => void;
   requestUninstall: (moduleNames: string[]) => void;
@@ -33,6 +34,7 @@ type ModuleRowProps = {
   replacedShownAbove?: string;
   selected: boolean;
   workspace?: string;
+  grouped?: boolean;
 };
 
 /** Ligne d'un module : sélection, état, version, origine et actions sur la base de travail. */
@@ -42,6 +44,7 @@ export const ModuleRow = memo(function ModuleRow({
   replacedShownAbove,
   selected,
   workspace,
+  grouped = false,
 }: ModuleRowProps) {
   const sourcePath = module.source_path || module.path;
   const origin = normalizedModuleOrigin(module.origin, sourcePath);
@@ -53,6 +56,7 @@ export const ModuleRow = memo(function ModuleRow({
       className={cn(
         "grid min-w-0 cursor-pointer gap-3 border-t p-3 transition-colors first:border-t-0 xl:items-center",
         REFINED_MODULE_COLUMNS,
+        grouped && "xl:pl-10",
         selected ? "bg-selected" : "hover:bg-hover",
       )}
       onClick={(event) => actions.toggleFromRow(event, module.name)}
@@ -70,7 +74,9 @@ export const ModuleRow = memo(function ModuleRow({
             <span
               className={cn(
                 "min-w-0",
-                showTechnicalName ? cn("break-words", REFINED_ROW_TITLE) : cn("break-all", REFINED_IDENTIFIER),
+                showTechnicalName
+                  ? cn("break-words font-semibold", REFINED_ROW_TITLE)
+                  : cn("break-all", REFINED_IDENTIFIER),
               )}
               title={sourcePath ? compactWorkspacePath(sourcePath, workspace) : undefined}
             >
@@ -99,21 +105,35 @@ export const ModuleRow = memo(function ModuleRow({
       </label>
       <div className="flex min-w-0 items-center justify-between gap-3 xl:block">
         <span className="text-xs font-medium text-muted-foreground xl:hidden">État</span>
-        <ModuleStateBadge state={module.state} />
+        {module.state === "to upgrade" ? (
+          <button
+            type="button"
+            className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={actions.showUpdates}
+            aria-label="Filtrer les modules à mettre à jour"
+          >
+            <ModuleStateBadge state={module.state} />
+          </button>
+        ) : (
+          <ModuleStateBadge state={module.state} />
+        )}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs xl:flex-col xl:items-start">
-        <span className="min-w-0 break-all font-mono tabular-nums">
+        <span
+          className="min-w-0 break-all font-mono tabular-nums"
+          title={grouped ? moduleOriginLabel(origin) : undefined}
+        >
           <span className="font-sans text-muted-foreground xl:hidden">Version : </span>
           {module.installed_version || module.version || "-"}
         </span>
-        <span className="text-muted-foreground" title="Origine du module">
+        <span className={cn("text-muted-foreground", grouped && "xl:sr-only")} title="Origine du module">
           {moduleOriginLabel(origin)}
         </span>
       </div>
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-        {module.state === "installed" || module.state === "to upgrade" ? (
+        {module.state === "to upgrade" && (
           <Button
-            className="w-full"
+            className="w-full whitespace-nowrap"
             size="sm"
             variant="outline"
             disabled={!actions.canUseDb}
@@ -122,9 +142,10 @@ export const ModuleRow = memo(function ModuleRow({
             <RefreshCcw className="h-4 w-4" />
             Mettre à jour
           </Button>
-        ) : (
+        )}
+        {module.state !== "installed" && module.state !== "to upgrade" && (
           <Button
-            className="w-full"
+            className="w-full whitespace-nowrap"
             size="sm"
             variant="outline"
             disabled={!actions.canUseDb}
@@ -139,7 +160,7 @@ export const ModuleRow = memo(function ModuleRow({
             <Button
               size="icon"
               variant="ghost"
-              className="h-9 w-9 shrink-0"
+              className="col-start-2 h-9 w-9 shrink-0"
               title={`Autres actions pour ${module.name}`}
               aria-label={`Autres actions pour ${module.name}`}
             >
@@ -148,6 +169,12 @@ export const ModuleRow = memo(function ModuleRow({
           </DropdownMenu.Trigger>
           <DropdownMenu.Content align="end" className="min-w-52">
             <DropdownMenu.Label>Actions sur {module.name}</DropdownMenu.Label>
+            {module.state === "installed" && (
+              <DropdownMenu.Item disabled={!actions.canUseDb} onSelect={() => actions.updateModule(module.name)}>
+                <RefreshCcw className="h-4 w-4" />
+                Mettre à jour
+              </DropdownMenu.Item>
+            )}
             {module.state === "installed" && (
               <DropdownMenu.Item
                 disabled={!actions.canUseDb}

@@ -18,10 +18,10 @@ function normalizeOrigin(value: string) {
 /** Autres adresses d'où l'interface ouverte dans un navigateur peut lancer des actions. */
 export function AllowedOriginsPanel({
   settingsDraft,
-  setSettingsDraft,
+  onChange,
 }: {
   settingsDraft: ManagerSettings;
-  setSettingsDraft: (settings: ManagerSettings) => void;
+  onChange: (origins: string[]) => void;
 }) {
   const [entry, setEntry] = useState("");
   const [entryError, setEntryError] = useState("");
@@ -41,7 +41,7 @@ export function AllowedOriginsPanel({
     }
     setEntry("");
     setEntryError("");
-    if (!origins.includes(origin)) setSettingsDraft({ ...settingsDraft, allowed_origins: [...origins, origin] });
+    if (!origins.includes(origin)) onChange([...origins, origin]);
   }
 
   return (
@@ -92,9 +92,7 @@ export function AllowedOriginsPanel({
                   size="icon"
                   className="h-7 w-7"
                   aria-label={`Retirer ${origin}`}
-                  onClick={() =>
-                    setSettingsDraft({ ...settingsDraft, allowed_origins: origins.filter((item) => item !== origin) })
-                  }
+                  onClick={() => onChange(origins.filter((item) => item !== origin))}
                 >
                   <X className="h-4 w-4" />
                 </Button>

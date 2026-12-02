@@ -131,10 +131,9 @@ export function SocleDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-w-5xl flex-col gap-4 overflow-hidden">
         <DialogHeader>
-          <DialogTitle>Installer un socle Odoo</DialogTitle>
+          <DialogTitle>Installer des applications Odoo</DialogTitle>
           <DialogDescription>
-            Sélectionne les applications à installer dans {selectedDb || "la base choisie"}. Les dépendances et les
-            modules qu’Odoo installe automatiquement sont calculés à partir des modules du projet.
+            Sélectionne les applications à installer dans {selectedDb || "la base choisie"}. L’aperçu indique les modules requis et ceux qu’Odoo ajoute automatiquement.
           </DialogDescription>
         </DialogHeader>
         <div className="relative">
@@ -265,7 +264,7 @@ export function SocleDialog({
                 {soclePlan.dependencies.length > 0 && (
                   <details>
                     <summary className="cursor-pointer text-xs font-medium">
-                      Dépendances ({soclePlan.dependencies.length})
+                      Modules requis ({soclePlan.dependencies.length})
                     </summary>
                     <PlanModuleChips items={soclePlan.dependencies} />
                   </details>
@@ -284,7 +283,7 @@ export function SocleDialog({
           <div className="grid gap-2 sm:grid-cols-2">
             <Button variant="outline" disabled={!selectedProject || loading} onClick={repairEnterpriseLinks}>
               <RefreshCcw className="h-4 w-4" />
-              Vérifier / créer les liens uniquement
+              Réparer les liens vers les modules Enterprise
             </Button>
             <Button
               disabled={!selectedDb || loading || !soclePresetsToInstall.length || loadingSoclePlan || soclePlanBlocked}

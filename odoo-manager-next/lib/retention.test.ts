@@ -25,15 +25,12 @@ test("days are counted on the calendar, not in blocks of 24 hours", () => {
   assert.equal(daysUntil(at(1), NOW), 0);
 });
 
-test("each database card says when it will be deleted", () => {
+test("database cards warn only in the final six calendar days and flag overdue dates", () => {
   assert.deepEqual(deletionLabel(at(3), NOW), { text: "Supprimée dès que possible", tone: "danger" });
-  assert.deepEqual(deletionLabel(at(4, 20), NOW), { text: "Supprimée aujourd’hui", tone: "danger" });
-  assert.deepEqual(deletionLabel(at(5), NOW), { text: "Supprimée demain", tone: "danger" });
-  assert.deepEqual(deletionLabel(at(7), NOW), { text: "Supprimée dans 3 jours", tone: "danger" });
-  assert.deepEqual(deletionLabel(at(9), NOW), { text: "Supprimée dans 5 jours", tone: "warning" });
-  assert.deepEqual(deletionLabel(at(18), NOW), { text: "Supprimée dans 14 jours", tone: "warning" });
-  assert.deepEqual(deletionLabel(at(19), NOW), { text: "Supprimée le 19 octobre", tone: "muted" });
-  assert.deepEqual(deletionLabel(at(30), NOW), { text: "Supprimée le 30 octobre", tone: "muted" });
+  assert.deepEqual(deletionLabel(at(4, 20), NOW), { text: "Conservée jusqu’au 4 oct.", tone: "warning" });
+  assert.deepEqual(deletionLabel(at(10), NOW), { text: "Conservée jusqu’au 10 oct.", tone: "warning" });
+  assert.deepEqual(deletionLabel(at(11), NOW), { text: "Conservée jusqu’au 11 oct.", tone: "muted" });
+  assert.deepEqual(deletionLabel(at(18), NOW), { text: "Conservée jusqu’au 18 oct.", tone: "muted" });
 });
 
 test("only deletions within a week are announced, the closest first", () => {

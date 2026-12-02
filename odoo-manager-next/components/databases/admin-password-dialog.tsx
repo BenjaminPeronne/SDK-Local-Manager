@@ -44,7 +44,7 @@ export function AdminPasswordDialog({
           <DialogTitle>Mot de passe administrateur · {selectedDb || "base"}</DialogTitle>
           <DialogDescription>
             Remplace le mot de passe de l’utilisateur <code className="text-xs">base.user_admin</code> et le réactive si
-            besoin. Odoo sera arrêté brièvement. L’identifiant de connexion est affiché dans les logs de la tâche.
+            besoin. Odoo sera arrêté brièvement. L’identifiant de connexion est affiché dans le journal de l’action.
           </DialogDescription>
         </DialogHeader>
         <label className="block space-y-2 text-sm">

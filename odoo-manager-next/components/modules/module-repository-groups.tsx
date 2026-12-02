@@ -281,6 +281,7 @@ export function ModuleRepositoryGroups({
                     key={module.name}
                     actions={rowActions}
                     module={module}
+                    grouped
                     selected={selectedModules.has(module.name)}
                     replacedShownAbove={replaced?.label}
                     workspace={workspace}

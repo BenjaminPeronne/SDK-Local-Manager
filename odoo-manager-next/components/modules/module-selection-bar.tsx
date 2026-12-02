@@ -64,18 +64,7 @@ export function ModuleSelectionBar({
   );
 
   if (!count) {
-    return (
-      <div className="flex flex-wrap items-center gap-3 rounded-md border bg-muted/45 px-3 py-2.5 text-sm">
-        <Checkbox
-          checked={false}
-          disabled={!filteredCount}
-          onCheckedChange={() => onSelectAllFiltered()}
-          aria-label={`Sélectionner les ${filteredCount} modules affichés par la recherche`}
-        />
-        <span className="min-w-0 flex-1 text-muted-foreground">Coche des modules pour agir dessus.</span>
-        {selectAllFiltered}
-      </div>
-    );
+    return filteredCount ? <div className="flex justify-end">{selectAllFiltered}</div> : null;
   }
 
   // Seules les actions applicables sont proposées ; l'action la plus probable est pleine.

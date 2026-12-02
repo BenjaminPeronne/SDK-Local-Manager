@@ -248,6 +248,7 @@ export type ManagerSettings = {
   sticky_header: boolean;
   interface_icon: InterfaceIcon;
   interface_layout: "classic" | "refined";
+  fast_project_creation?: boolean;
   /** Petites décorations pendant les fêtes (Pâques, Halloween, Noël, Nouvel An). */
   seasonal_decorations: boolean;
   /** Réglages PostgreSQL de chaque projet calculés d'après la mémoire et les processeurs de Docker. */

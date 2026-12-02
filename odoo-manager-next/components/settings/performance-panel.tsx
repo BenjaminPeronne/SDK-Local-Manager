@@ -1,6 +1,6 @@
 "use client";
 
-import { type Dispatch, type ReactNode, type SetStateAction, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { Cpu, Database, Gauge, Loader2, Power, RefreshCw, TriangleAlert } from "lucide-react";
 import { api } from "@/lib/api";
 import { desktopBridge, desktopErrorMessage } from "@/lib/desktop";
@@ -54,13 +54,13 @@ export function PerformancePanel({
   createJob,
   jobs,
   settingsDraft,
-  setSettingsDraft,
+  saveSetting,
   pushToast,
 }: {
   createJob: (action: string, payload?: Record<string, unknown>) => Promise<Job | null>;
   jobs: Job[];
   settingsDraft: ManagerSettings;
-  setSettingsDraft: Dispatch<SetStateAction<ManagerSettings | null>>;
+  saveSetting: (key: "tune_postgres" | "auto_stop_projects", value: boolean) => void;
   pushToast: (kind: Toast["kind"], message: string) => void;
 }) {
   const [report, setReport] = useState<PerformanceReport | null>(null);
@@ -218,12 +218,12 @@ export function PerformancePanel({
           <Checkbox
             className="mt-0.5"
             checked={settingsDraft.tune_postgres ?? true}
-            onCheckedChange={(checked) => setSettingsDraft({ ...settingsDraft, tune_postgres: checked === true })}
+            onCheckedChange={(checked) => saveSetting("tune_postgres", checked === true)}
           />
           <span className="min-w-0">
             <span className="flex items-center gap-2 font-medium">
               <Database className="h-4 w-4 text-muted-foreground" />
-              Optimiser les bases PostgreSQL des projets
+              Adapter la mémoire utilisée par les bases des projets
             </span>
             <span className="mt-1 block text-xs font-normal leading-relaxed text-muted-foreground">
               Au démarrage de chaque projet, sa base reçoit des réglages adaptés à la mémoire de Docker : restaurations,
@@ -235,7 +235,7 @@ export function PerformancePanel({
           <Checkbox
             className="mt-0.5"
             checked={settingsDraft.auto_stop_projects ?? true}
-            onCheckedChange={(checked) => setSettingsDraft({ ...settingsDraft, auto_stop_projects: checked === true })}
+            onCheckedChange={(checked) => saveSetting("auto_stop_projects", checked === true)}
           />
           <span className="min-w-0">
             <span className="flex items-center gap-2 font-medium">

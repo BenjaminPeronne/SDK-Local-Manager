@@ -24,8 +24,8 @@ export function OdooLogsModeBar({
     <div className="mb-3 flex flex-col gap-2 rounded-md border bg-muted/35 px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between">
       <span className="text-muted-foreground">
         {full
-          ? "Traces complètes : les erreurs non bloquantes du nettoyage du filestore ne sont pas résumées."
-          : "Des traces non bloquantes du nettoyage du filestore ont été résumées."}
+          ? "Traces complètes : les erreurs non bloquantes du nettoyage des fichiers joints sont affichées en détail."
+          : "Des traces non bloquantes du nettoyage des fichiers joints ont été résumées."}
       </span>
       <Button
         type="button"
@@ -35,7 +35,7 @@ export function OdooLogsModeBar({
         onClick={full ? onShowSummary : onShowFull}
       >
         <Logs className="h-4 w-4" />
-        {full ? "Revenir aux logs résumés" : "Voir les traces complètes"}
+        {full ? "Voir le journal résumé" : "Voir les traces complètes"}
       </Button>
     </div>
   );

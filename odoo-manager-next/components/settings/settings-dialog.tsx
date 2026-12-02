@@ -1,7 +1,18 @@
 "use client";
 
-import { type Dispatch, type SetStateAction, useCallback, useState } from "react";
-import { CheckCircle2, Copy, FolderOpen, KeyRound, Loader2, RefreshCcw, Settings, Trash2 } from "lucide-react";
+import { type ChangeEvent, type Dispatch, type KeyboardEvent, type SetStateAction, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  CloudDownload,
+  Copy,
+  FolderOpen,
+  KeyRound,
+  Loader2,
+  RefreshCcw,
+  Settings,
+  Trash2,
+} from "lucide-react";
 import { api } from "@/lib/api";
 import type { GitLabStatus, StoredRikaCredentials } from "@/lib/desktop";
 import { pickDirectory } from "@/lib/desktop-runtime";
@@ -24,8 +35,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InteractiveCard } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { ThemeToggle } from "@/components/theme-toggle";
 import appIcon from "@/app/icon.png";
 import localIcon from "@/app/local-icon.png";
 import { MigrationProposal } from "@/components/projects/migration-proposal";
@@ -34,12 +53,33 @@ import { DiskUsagePanel } from "@/components/settings/disk-usage-panel";
 import { PerformancePanel } from "@/components/settings/performance-panel";
 import { UninstallPanel } from "@/components/settings/uninstall-panel";
 import {
-  SETTINGS_SAVED_KEYS,
   SETTINGS_SECTIONS,
   SettingsGroup,
   SettingsSection,
   type SettingsSectionId,
 } from "@/components/settings/settings-section";
+
+const SETTING_LABELS = {
+  workspace: "Dossier des projets",
+  legacy_workspace: "Dossier des anciens projets",
+  migration_banner_dismissed: "Proposition de migration",
+  interface_layout: "Mise en page",
+  fast_project_creation: "Création rapide des projets",
+  interface_icon: "Icône affichée",
+  sticky_header: "En-tête fixe",
+  seasonal_decorations: "Décorations de saison",
+  docker_executable: "Commande Docker",
+  traefik_directory: "Dossier Traefik",
+  docker_poll_interval: "Vérification Docker",
+  api_port: "Port local du gestionnaire",
+  allowed_origins: "Adresses de l’interface",
+  tune_postgres: "Optimisation du serveur des bases",
+  auto_stop_projects: "Arrêt automatique des projets",
+} satisfies Partial<Record<keyof ManagerSettings, string>>;
+
+type SettingKey = keyof typeof SETTING_LABELS;
+type TextSetting = "workspace" | "docker_executable" | "traefik_directory" | "docker_poll_interval" | "api_port";
+type SaveError = { message: string; retry?: () => void };
 
 type SettingsDialogProps = {
   createJob: (action: string, payload?: Record<string, unknown>) => Promise<Job | null>;
@@ -125,15 +165,19 @@ export function SettingsDialog({
   systemStatus,
   wslBackend,
 }: SettingsDialogProps) {
-  const [savingSettings, setSavingSettings] = useState(false);
+  const saveQueue = useRef(Promise.resolve());
+  const pendingValues = useRef(new Map<SettingKey, { serialized: string | undefined }>());
+  const [savingCount, setSavingCount] = useState(0);
+  const [saveMessage, setSaveMessage] = useState("");
+  const [saveErrors, setSaveErrors] = useState<Partial<Record<SettingKey, SaveError>>>({});
   const [selectingWorkspace, setSelectingWorkspace] = useState(false);
   const [savingLegacyWorkspace, setSavingLegacyWorkspace] = useState(false);
   const gitlabNotice = gitlabTokenNotice(gitlabStatus);
-  const reopenInitialConfiguration = useCallback(() => {
+  function reopenInitialConfiguration() {
     onOpenChange(false);
     setOnboardingOpen(true);
     void loadCreationPrerequisites();
-  }, [loadCreationPrerequisites]);
+  }
   async function copyManagerErrors() {
     const content = managerErrors
       .map((entry) =>
@@ -162,46 +206,125 @@ export function SettingsDialog({
       pushToast("error", err instanceof Error ? err.message : "Impossible d’effacer le journal d’erreurs.");
     }
   }
-  async function saveSettings() {
-    if (!settingsDraft) return;
-    const apiPortChanged = settings?.api_port !== settingsDraft.api_port;
-    setSavingSettings(true);
-    try {
-      const payload = await api<{ settings: ManagerSettings }>("/api/settings", {
-        method: "POST",
-        body: JSON.stringify({ ...settingsDraft, execution_mode: "native", create_workspace: true }),
-      });
-      // Réafficher la proposition depuis les réglages la ramène tout de suite, sans attendre
-      // le redémarrage que demande la simple fermeture du bandeau.
-      if (settings?.migration_banner_dismissed && !payload.settings.migration_banner_dismissed) {
-        setMigrationBannerClosed(false);
-      }
-      setSettings(payload.settings);
-      setSettingsDraft(payload.settings);
-      onOpenChange(false);
-      setSelectedProjectName("");
-      setSelectedDb("");
-      setModules([]);
-      pushToast(
-        "success",
-        apiPortChanged
-          ? "Paramètres enregistrés. Redémarre le gestionnaire pour appliquer le nouveau port."
-          : "Paramètres enregistrés.",
-      );
-      await Promise.all([refreshOverview(), refreshSystemStatus(), refreshMigration()]);
-    } catch (err) {
-      pushToast("error", err instanceof Error ? err.message : "Enregistrement impossible.");
-    } finally {
-      setSavingSettings(false);
-    }
+  function editSetting<K extends SettingKey>(key: K, value: ManagerSettings[K]) {
+    setSettingsDraft((current) => current && { ...current, [key]: value });
+    setSaveErrors((current) => (current[key] ? { ...current, [key]: undefined } : current));
+    setSaveMessage("");
   }
+
+  function saveSetting<K extends SettingKey>(key: K, value: ManagerSettings[K]) {
+    const request = { serialized: JSON.stringify(value) };
+    const queued = pendingValues.current.get(key);
+    if (queued && queued.serialized === request.serialized) return;
+
+    editSetting(key, value);
+    pendingValues.current.set(key, request);
+    setSavingCount((count) => count + 1);
+    if (key === "legacy_workspace") setSavingLegacyWorkspace(true);
+    // Chaque requête ne transmet qu'un réglage. La file conserve l'ordre des clics, y compris
+    // quand un champ perd le focus au moment où l'utilisateur modifie un autre réglage.
+    saveQueue.current = saveQueue.current.then(async () => {
+      try {
+        const { settings: saved } = await api<{ settings: ManagerSettings }>("/api/settings", {
+          method: "POST",
+          body: JSON.stringify({ [key]: value, ...(key === "workspace" && { create_workspace: true }) }),
+        });
+        if (!(key in saved)) {
+          throw new Error(
+            "Ce réglage n’est pas reconnu par le service local. Redémarre le gestionnaire puis réessaie.",
+          );
+        }
+        setSettings(saved);
+        setSettingsDraft((draft) =>
+          draft
+            ? {
+                ...draft,
+                workspace_exists: saved.workspace_exists,
+                active_browser_origins: saved.active_browser_origins,
+                [key]: JSON.stringify(draft[key]) === request.serialized ? saved[key] : draft[key],
+              }
+            : saved,
+        );
+
+        if (key === "migration_banner_dismissed" && !saved.migration_banner_dismissed) {
+          setMigrationBannerClosed(false);
+        }
+        if (key === "workspace") {
+          setSelectedProjectName("");
+          setSelectedDb("");
+          setModules([]);
+          await Promise.all([refreshOverview(), refreshSystemStatus(), refreshMigration()]);
+        } else if (key === "legacy_workspace" || key === "migration_banner_dismissed") {
+          await refreshMigration();
+        } else if (key === "docker_executable" || key === "traefik_directory") {
+          await refreshSystemStatus();
+        }
+        setSaveMessage(
+          key === "api_port" ? "Enregistré. Redémarre le gestionnaire pour appliquer le nouveau port." : "Enregistré",
+        );
+      } catch (error) {
+        if (pendingValues.current.get(key) === request) {
+          setSaveErrors((current) => ({
+            ...current,
+            [key]: {
+              message: error instanceof Error ? error.message : "Enregistrement impossible.",
+              retry: () => saveSetting(key, value),
+            },
+          }));
+        }
+      } finally {
+        if (pendingValues.current.get(key) === request) {
+          pendingValues.current.delete(key);
+          if (key === "legacy_workspace") setSavingLegacyWorkspace(false);
+        }
+        setSavingCount((count) => count - 1);
+      }
+    });
+  }
+
+  function textSetting<K extends TextSetting>(key: K, parse: (text: string) => ManagerSettings[K]) {
+    return {
+      "data-autosave-input": true,
+      "aria-invalid": Boolean(saveErrors[key]),
+      onChange: (event: ChangeEvent<HTMLInputElement>) => editSetting(key, parse(event.target.value)),
+      onBlur: (event: React.FocusEvent<HTMLInputElement>) => {
+        const value = parse(event.target.value);
+        if (key === "workspace" && !String(value).trim()) {
+          setSaveErrors((current) => ({ ...current, [key]: { message: "Indique un dossier." } }));
+          return;
+        }
+        if (key === "api_port" && (!Number.isInteger(value) || Number(value) < 1024 || Number(value) > 65535)) {
+          setSaveErrors((current) => ({
+            ...current,
+            [key]: { message: "Indique un port compris entre 1024 et 65535." },
+          }));
+          return;
+        }
+        if (key === "docker_poll_interval" && (!Number.isInteger(value) || Number(value) < 3 || Number(value) > 60)) {
+          setSaveErrors((current) => ({
+            ...current,
+            [key]: { message: "Indique un délai compris entre 3 et 60 secondes." },
+          }));
+          return;
+        }
+        if (settings?.[key] !== value || pendingValues.current.has(key)) saveSetting(key, value);
+      },
+      onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+      },
+    };
+  }
+
   async function selectWorkspaceDirectory() {
     if (!settingsDraft || !desktopRuntime) return;
     setSelectingWorkspace(true);
     try {
       const selected = await pickDirectory(settingsDraft.workspace);
       if (selected) {
-        setSettingsDraft({ ...settingsDraft, workspace: selected });
+        saveSetting("workspace", selected);
       }
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : "Impossible d’ouvrir le sélecteur de dossier.");
@@ -209,58 +332,41 @@ export function SettingsDialog({
       setSelectingWorkspace(false);
     }
   }
-  /**
-   * Enregistre tout de suite le dossier des anciens projets Windows, puis relit les projets à
-   * copier. Une chaîne vide rétablit la détection automatique. Le brouillon garde les autres
-   * modifications en cours.
-   */
-  async function saveLegacyWorkspace(value: string) {
-    setSavingLegacyWorkspace(true);
-    try {
-      const payload = await api<{ settings: ManagerSettings }>("/api/settings", {
-        method: "POST",
-        body: JSON.stringify({ legacy_workspace: value }),
-      });
-      setSettings(payload.settings);
-      setSettingsDraft((draft) =>
-        draft ? { ...draft, legacy_workspace: payload.settings.legacy_workspace } : payload.settings,
-      );
-      await refreshMigration();
-      pushToast("success", value ? "Dossier des anciens projets enregistré." : "Détection automatique rétablie.");
-    } catch (err) {
-      pushToast("error", err instanceof Error ? err.message : "Enregistrement du dossier impossible.");
-    } finally {
-      setSavingLegacyWorkspace(false);
-    }
-  }
   async function chooseLegacyWorkspace() {
     try {
       const selected = await pickDirectory(windowsPathFromMount(migration?.source || ""));
-      if (selected) await saveLegacyWorkspace(selected);
+      if (selected) saveSetting("legacy_workspace", selected);
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : "Impossible d’ouvrir le sélecteur de dossier.");
     }
   }
-  // Comparaison par valeur : une liste d'adresses retrouvée identique ne compte pas comme une modification.
-  const settingsDirty = Boolean(
-    settingsDraft &&
-    SETTINGS_SAVED_KEYS.some(
-      (key) => JSON.stringify(settingsDraft[key]) !== JSON.stringify(settings ? settings[key] : undefined),
-    ),
-  );
+  const hasSaveErrors = Object.values(saveErrors).some(Boolean);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[min(820px,calc(100dvh-4rem))] max-h-[calc(100dvh-4rem)] max-w-5xl flex-col gap-0 overflow-hidden !p-0">
-        <DialogHeader className="border-b px-5 py-4 sm:px-6">
-          <DialogTitle>Paramètres du gestionnaire</DialogTitle>
-          <DialogDescription>Réglages communs à tous les projets du workspace.</DialogDescription>
-        </DialogHeader>
-        {settingsDraft ? (
-          <>
-            <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <DialogContent
+        showCloseButton={false}
+        className="!fixed inset-0 !m-0 h-dvh max-h-none w-screen max-w-none gap-0 overflow-hidden !rounded-none !bg-background !p-0"
+        onEscapeKeyDown={() => {
+          const field = document.activeElement;
+          if (field instanceof HTMLInputElement && field.hasAttribute("data-autosave-input")) field.blur();
+        }}
+      >
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          <div className="shrink-0 border-b md:w-64 md:border-b-0 md:p-4 lg:w-[280px]">
+            <DialogHeader className="px-3 py-2 md:items-start md:gap-3 md:px-0 md:pb-3">
+              <DialogClose>
+                <Button variant="ghost" size="sm">
+                  <ArrowLeft className="h-4 w-4" />
+                  Retour aux projets
+                </Button>
+              </DialogClose>
+              <DialogTitle className="px-3 text-[22px] font-extrabold">Paramètres</DialogTitle>
+              <DialogDescription className="sr-only">Réglages et outils du gestionnaire.</DialogDescription>
+            </DialogHeader>
+            {settingsDraft && (
               <nav
-                className="flex shrink-0 gap-1 overflow-x-auto border-b p-2 md:w-60 md:flex-col md:overflow-x-visible md:border-b-0 md:border-r md:p-3"
+                className="flex gap-1 overflow-x-auto p-2 md:flex-col md:overflow-x-visible md:p-0"
                 aria-label="Sections des paramètres"
               >
                 {SETTINGS_SECTIONS.map((section) => {
@@ -272,9 +378,9 @@ export function SettingsDialog({
                       type="button"
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "flex shrink-0 items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         active
-                          ? "bg-selected font-medium text-primary"
+                          ? "bg-card font-semibold text-foreground shadow-sm"
                           : "text-muted-foreground hover:bg-hover hover:text-foreground",
                       )}
                       onClick={() => setSettingsSection(section.id)}
@@ -290,23 +396,69 @@ export function SettingsDialog({
                   );
                 })}
               </nav>
-
+            )}
+          </div>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:my-2.5 md:mr-2.5 md:rounded-[18px] md:border md:bg-muted/40 md:shadow-sm">
+            <div className="flex shrink-0 flex-wrap items-start gap-x-4 px-5 pt-5 sm:px-6 lg:px-7">
+              {/* Un seul grand titre par section, au même endroit : SettingsSection n'en affiche plus. */}
+              <h3 id="general-settings-title" className="text-[26px] font-extrabold">
+                {SETTINGS_SECTIONS.find((section) => section.id === settingsSection)?.label}
+              </h3>
+              <div className="ml-auto h-12 min-w-0 max-w-full overflow-y-auto pt-1.5">
+                <p
+                  className={cn(
+                    "flex items-center justify-end gap-1.5 text-sm",
+                    saveMessage && !hasSaveErrors && savingCount === 0
+                      ? "font-semibold text-emerald-700 dark:text-emerald-400"
+                      : "text-muted-foreground",
+                  )}
+                  role="status"
+                >
+                  {saveMessage && !hasSaveErrors && savingCount === 0 && (
+                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  {savingCount > 0 ? "Enregistrement…" : !hasSaveErrors ? saveMessage : ""}
+                </p>
+                {Object.entries(saveErrors).map(
+                  ([key, error]) =>
+                    error && (
+                      <div
+                        key={key}
+                        className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-red-700 dark:text-red-300"
+                      >
+                        <p role="alert">
+                          {SETTING_LABELS[key as SettingKey]} — {error.message}
+                        </p>
+                        {error.retry && (
+                          <Button size="sm" variant="outline" onClick={error.retry}>
+                            Réessayer
+                          </Button>
+                        )}
+                      </div>
+                    ),
+                )}
+              </div>
+            </div>
+            {settingsDraft ? (
               <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
                 {settingsSection === "general" && (
-                  <SettingsSection
-                    title="Général"
-                    description="Emplacement des projets et configuration de base du poste."
-                  >
-                    <SettingsGroup>
-                      <div className="grid min-w-0 gap-1.5 text-sm font-medium">
-                        <label htmlFor="projects-workspace">Dossier des projets</label>
-                        <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
+                  <section aria-labelledby="general-settings-title" className="grid gap-4">
+                    <div className="divide-y overflow-hidden rounded-[14px] border bg-card">
+                      <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-5 sm:px-6">
+                        <div className="min-w-[13rem] flex-1">
+                          <label htmlFor="projects-workspace" className="text-[15px] font-bold">
+                            Dossier des projets
+                          </label>
+                          <p className="mt-1 text-[13px] text-muted-foreground">Tous tes projets Odoo y sont rangés.</p>
+                        </div>
+                        <div className="flex w-full min-w-0 gap-2 lg:w-auto lg:flex-[1.2]">
                           <Input
                             id="projects-workspace"
                             className="min-w-0 flex-1"
                             value={settingsDraft.workspace}
-                            onChange={(event) => setSettingsDraft({ ...settingsDraft, workspace: event.target.value })}
+                            {...textSetting("workspace", (value) => value)}
                             placeholder="/chemin/vers/Odoo-projects"
+                            title="Valide avec Entrée ou quitte le champ pour enregistrer."
                           />
                           <Button
                             className="shrink-0"
@@ -324,18 +476,24 @@ export function SettingsDialog({
                             Choisir
                           </Button>
                         </div>
-                        <span className="text-xs font-normal leading-relaxed text-muted-foreground">
-                          Le dossier est créé s’il n’existe pas encore. Dans l’application installée, « Choisir » ouvre
-                          le sélecteur du système.
-                        </span>
                       </div>
-                    </SettingsGroup>
-                    <div className="rounded-md border bg-muted/40 p-3">
-                      <div className="text-sm font-medium">Exécution automatique</div>
-                      <p className="mt-1 text-xs font-normal leading-relaxed text-muted-foreground">
-                        Le gestionnaire choisit automatiquement les outils adaptés à ton système. Sous Windows, il fait
-                        le lien entre Windows et l’environnement Linux sans aucun réglage de ta part.
-                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-5 sm:px-6">
+                        <span className="text-[15px] font-bold">Thème</span>
+                        <ThemeToggle />
+                      </div>
+                      <label className="flex cursor-pointer items-start gap-3 px-5 py-5 sm:px-6">
+                        <Checkbox
+                          className="mt-0.5"
+                          checked={settingsDraft.seasonal_decorations ?? true}
+                          onCheckedChange={(checked) => saveSetting("seasonal_decorations", checked === true)}
+                        />
+                        <span>
+                          <span className="block text-[15px] font-bold">Décorations de saison</span>
+                          <span className="mt-1 block text-[13px] text-muted-foreground">
+                            Petites touches festives sur le logo pendant les fêtes.
+                          </span>
+                        </span>
+                      </label>
                     </div>
 
                     {wslBackend && (
@@ -381,7 +539,7 @@ export function SettingsDialog({
                                 type="button"
                                 variant="ghost"
                                 disabled={savingLegacyWorkspace}
-                                onClick={() => void saveLegacyWorkspace("")}
+                                onClick={() => saveSetting("legacy_workspace", "")}
                               >
                                 <RefreshCcw className="h-4 w-4" />
                                 Revenir à la détection automatique
@@ -392,8 +550,8 @@ export function SettingsDialog({
                       </SettingsGroup>
                     )}
 
-                    <SettingsGroup>
-                      {migration?.available && migrationCandidates.length > 0 && (
+                    {migration?.available && migrationCandidates.length > 0 && (
+                      <SettingsGroup>
                         <div className="grid gap-3">
                           <div>
                             <div className="text-sm font-medium">Projets restés sur le disque Windows</div>
@@ -416,9 +574,7 @@ export function SettingsDialog({
                             <Checkbox
                               className="mt-0.5"
                               checked={!settingsDraft.migration_banner_dismissed}
-                              onCheckedChange={(checked) =>
-                                setSettingsDraft({ ...settingsDraft, migration_banner_dismissed: checked !== true })
-                              }
+                              onCheckedChange={(checked) => saveSetting("migration_banner_dismissed", checked !== true)}
                             />
                             <span className="min-w-0">
                               <span className="block font-medium">Proposer la copie sur l’écran d’accueil</span>
@@ -428,23 +584,36 @@ export function SettingsDialog({
                             </span>
                           </label>
                         </div>
-                      )}
+                      </SettingsGroup>
+                    )}
 
-                      <div className="grid gap-3">
-                        <div>
-                          <div className="text-sm font-medium">Configuration initiale</div>
-                          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                            Rouvre l’assistant du premier démarrage pour vérifier le workspace, Docker, Git, SSH et
-                            Traefik.
-                          </p>
-                        </div>
-                        <Button type="button" variant="outline" onClick={reopenInitialConfiguration}>
-                          <Settings className="h-4 w-4" />
-                          Ouvrir l’assistant de configuration
-                        </Button>
+                    <div className="flex flex-wrap items-center justify-between gap-4 rounded-[14px] border bg-card px-5 py-5 sm:px-6">
+                      <div>
+                        <div className="text-sm font-medium">Mettre à jour tous les projets</div>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Récupère le code et la version d’Odoo de chaque projet, l’un après l’autre.
+                        </p>
                       </div>
-                    </SettingsGroup>
-                  </SettingsSection>
+                      <Button variant="outline" disabled={loading} onClick={() => void createJob("update_all")}>
+                        <CloudDownload className="h-4 w-4" />
+                        Tout mettre à jour
+                      </Button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-4 rounded-[14px] border bg-card px-5 py-5 sm:px-6">
+                      <div>
+                        <div className="text-sm font-medium">Vérifier le poste</div>
+                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                          Vérifie le dossier des projets, Docker, l’accès GitLab et l’ouverture des projets dans le
+                          navigateur.
+                        </p>
+                      </div>
+                      <Button type="button" variant="outline" onClick={reopenInitialConfiguration}>
+                        <Settings className="h-4 w-4" />
+                        Lancer la vérification
+                      </Button>
+                    </div>
+                  </section>
                 )}
 
                 {settingsSection === "appearance" && (
@@ -478,7 +647,7 @@ export function SettingsDialog({
                                 "p-3 text-left",
                                 (settingsDraft.interface_layout ?? "refined") === value && "border-primary bg-selected",
                               )}
-                              onClick={() => setSettingsDraft({ ...settingsDraft, interface_layout: value })}
+                              onClick={() => saveSetting("interface_layout", value)}
                             >
                               <span className="block text-sm font-medium">{title}</span>
                               <span className="mt-1 block text-xs text-muted-foreground">{description}</span>
@@ -504,7 +673,7 @@ export function SettingsDialog({
                             )}
                             role="radio"
                             aria-checked={settingsDraft.interface_icon === "manager"}
-                            onClick={() => setSettingsDraft({ ...settingsDraft, interface_icon: "manager" })}
+                            onClick={() => saveSetting("interface_icon", "manager")}
                           >
                             <img
                               src={appIcon.src}
@@ -528,7 +697,7 @@ export function SettingsDialog({
                             )}
                             role="radio"
                             aria-checked={settingsDraft.interface_icon === "local"}
-                            onClick={() => setSettingsDraft({ ...settingsDraft, interface_icon: "local" })}
+                            onClick={() => saveSetting("interface_icon", "local")}
                           >
                             <img
                               src={localIcon.src}
@@ -551,10 +720,21 @@ export function SettingsDialog({
                       <label className="flex cursor-pointer items-start gap-3 p-3 text-sm transition-colors hover:bg-hover">
                         <Checkbox
                           className="mt-0.5"
+                          checked={settingsDraft.fast_project_creation ?? false}
+                          onCheckedChange={(checked) => saveSetting("fast_project_creation", checked === true)}
+                        />
+                        <span className="min-w-0">
+                          <span className="block font-medium">Créer les projets en une seule étape</span>
+                          <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                            Affiche le nom, la version et la source sur un seul écran, avec le bouton Créer le projet.
+                          </span>
+                        </span>
+                      </label>
+                      <label className="flex cursor-pointer items-start gap-3 p-3 text-sm transition-colors hover:bg-hover">
+                        <Checkbox
+                          className="mt-0.5"
                           checked={settingsDraft.sticky_header}
-                          onCheckedChange={(checked) =>
-                            setSettingsDraft({ ...settingsDraft, sticky_header: checked === true })
-                          }
+                          onCheckedChange={(checked) => saveSetting("sticky_header", checked === true)}
                         />
                         <span className="min-w-0">
                           <span className="block font-medium">En-tête fixe</span>
@@ -565,25 +745,6 @@ export function SettingsDialog({
                           </span>
                         </span>
                       </label>
-
-                      <label className="flex cursor-pointer items-start gap-3 p-3 text-sm transition-colors hover:bg-hover">
-                        <Checkbox
-                          className="mt-0.5"
-                          checked={settingsDraft.seasonal_decorations ?? true}
-                          onCheckedChange={(checked) =>
-                            setSettingsDraft({ ...settingsDraft, seasonal_decorations: checked === true })
-                          }
-                        />
-                        <span className="min-w-0">
-                          <span className="block font-medium">Décorations de saison</span>
-                          <span className="mt-1 block text-xs font-normal leading-relaxed text-muted-foreground">
-                            Petites touches festives pendant les fêtes : oreilles de lapin et œufs à Pâques, chapeau de
-                            sorcière et chauves-souris à Halloween, bonnet, guirlande et flocons à Noël, confettis au
-                            Nouvel An quand une action se termine bien (une fois par jour). Tes projets ne sont pas
-                            concernés.
-                          </span>
-                        </span>
-                      </label>
                     </div>
                   </SettingsSection>
                 )}
@@ -591,7 +752,7 @@ export function SettingsDialog({
                 {settingsSection === "accounts" && (
                   <SettingsSection
                     title="Comptes et accès"
-                    description="Clé SSH, GitLab, GitHub et identifiants mémorisés. Ces réglages s’appliquent immédiatement, sans enregistrement."
+                    description="Clé SSH, GitLab, GitHub et identifiants mémorisés."
                   >
                     <div className="grid gap-3 rounded-md border p-3">
                       <div className="flex min-w-0 items-start gap-3">
@@ -728,15 +889,16 @@ export function SettingsDialog({
                 )}
 
                 {settingsSection === "advanced" && (
-                  <SettingsSection title="Avancé" description="Outils système, détection de Docker et réseau local.">
+                  <SettingsSection
+                    title="Avancé"
+                    description="Règle la façon dont le gestionnaire trouve Docker et ouvre les projets dans le navigateur."
+                  >
                     <SettingsGroup className="items-start sm:grid-cols-2">
                       <label className="grid gap-1.5 text-sm font-medium">
                         Commande Docker
                         <Input
                           value={settingsDraft.docker_executable}
-                          onChange={(event) =>
-                            setSettingsDraft({ ...settingsDraft, docker_executable: event.target.value })
-                          }
+                          {...textSetting("docker_executable", (value) => value)}
                           placeholder="docker"
                         />
                       </label>
@@ -745,9 +907,7 @@ export function SettingsDialog({
                         Dossier Traefik
                         <Input
                           value={settingsDraft.traefik_directory}
-                          onChange={(event) =>
-                            setSettingsDraft({ ...settingsDraft, traefik_directory: event.target.value })
-                          }
+                          {...textSetting("traefik_directory", (value) => value)}
                           placeholder="Détection automatique si vide"
                         />
                       </label>
@@ -758,10 +918,8 @@ export function SettingsDialog({
                           type="number"
                           min={3}
                           max={60}
-                          value={settingsDraft.docker_poll_interval}
-                          onChange={(event) =>
-                            setSettingsDraft({ ...settingsDraft, docker_poll_interval: Number(event.target.value) })
-                          }
+                          value={settingsDraft.docker_poll_interval || ""}
+                          {...textSetting("docker_poll_interval", Number)}
                         />
                       </label>
 
@@ -771,10 +929,8 @@ export function SettingsDialog({
                           type="number"
                           min={1024}
                           max={65535}
-                          value={settingsDraft.api_port}
-                          onChange={(event) =>
-                            setSettingsDraft({ ...settingsDraft, api_port: Number(event.target.value) })
-                          }
+                          value={settingsDraft.api_port || ""}
+                          {...textSetting("api_port", Number)}
                         />
                         <span className="text-xs font-normal leading-relaxed text-muted-foreground">
                           Port préféré du service de l’application. Redémarre l’application après l’avoir changé. S’il
@@ -784,8 +940,36 @@ export function SettingsDialog({
                     </SettingsGroup>
                     {/* L'application de bureau a sa propre adresse : la liste ne sert qu'à l'interface ouverte dans un navigateur. */}
                     {!desktopRuntime && (
-                      <AllowedOriginsPanel settingsDraft={settingsDraft} setSettingsDraft={setSettingsDraft} />
+                      <AllowedOriginsPanel
+                        settingsDraft={settingsDraft}
+                        onChange={(origins) => saveSetting("allowed_origins", origins)}
+                      />
                     )}
+                  </SettingsSection>
+                )}
+                {settingsSection === "advanced" && desktopRuntime && (
+                  <div className="mt-8">
+                    <UninstallPanel createJob={createJob} jobs={jobs} pushToast={pushToast} />
+                  </div>
+                )}
+
+                {settingsSection === "performance" && (
+                  <PerformancePanel
+                    createJob={createJob}
+                    jobs={jobs}
+                    settingsDraft={settingsDraft}
+                    saveSetting={saveSetting}
+                    pushToast={pushToast}
+                  />
+                )}
+
+                {settingsSection === "disk" && <DiskUsagePanel createJob={createJob} jobs={jobs} />}
+
+                {settingsSection === "diagnostic" && (
+                  <SettingsSection
+                    title="Diagnostic"
+                    description="Ports, fichiers de configuration et erreurs du gestionnaire."
+                  >
                     <div className="grid gap-3 rounded-md border bg-muted/40 p-3 text-sm">
                       <div>
                         <div className="font-medium">Ports utilisés ou contactés</div>
@@ -799,7 +983,7 @@ export function SettingsDialog({
                         <span>Service de l’application, joignable uniquement depuis ce poste</span>
                         <code>{systemStatus?.traefik?.http_port ?? 80}</code>
                         <span>
-                          Traefik, accès HTTP aux projets
+                          Accès aux projets dans le navigateur (Traefik)
                           {systemStatus?.traefik?.external && systemStatus.traefik.container
                             ? ` (déjà installé : ${systemStatus.traefik.container})`
                             : ""}
@@ -807,7 +991,7 @@ export function SettingsDialog({
                         <code>8069</code>
                         <span>Odoo à l’intérieur de chaque conteneur</span>
                         <code>5432</code>
-                        <span>PostgreSQL à l’intérieur de chaque conteneur</span>
+                        <span>Serveur des bases de chaque projet (PostgreSQL)</span>
                         <code>10022</code>
                         <span>Connexion SSH sortante vers GitLab Sudokeys</span>
                         <code>3000</code>
@@ -825,28 +1009,6 @@ export function SettingsDialog({
                       <div>Plateforme : {settingsDraft.platform || systemStatus?.docker.platform || "-"}</div>
                       <div className="mt-1 break-all">Configuration : {settingsDraft.config_file || "-"}</div>
                     </div>
-                  </SettingsSection>
-                )}
-                {settingsSection === "advanced" && desktopRuntime && (
-                  <div className="mt-8">
-                    <UninstallPanel createJob={createJob} jobs={jobs} pushToast={pushToast} />
-                  </div>
-                )}
-
-                {settingsSection === "performance" && (
-                  <PerformancePanel
-                    createJob={createJob}
-                    jobs={jobs}
-                    settingsDraft={settingsDraft}
-                    setSettingsDraft={setSettingsDraft}
-                    pushToast={pushToast}
-                  />
-                )}
-
-                {settingsSection === "disk" && <DiskUsagePanel createJob={createJob} jobs={jobs} />}
-
-                {settingsSection === "diagnostic" && (
-                  <SettingsSection title="Diagnostic" description="Erreurs enregistrées localement pour le support.">
                     <div className="grid gap-3 rounded-md border p-3">
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0">
@@ -919,43 +1081,14 @@ export function SettingsDialog({
                   </SettingsSection>
                 )}
               </div>
-            </div>
-
-            <div className="flex flex-col-reverse gap-3 border-t px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-              <p
-                className={cn(
-                  "text-xs",
-                  settingsDirty ? "font-medium text-amber-700 dark:text-amber-300" : "text-muted-foreground",
-                )}
-              >
-                {settingsDirty ? "Modifications non enregistrées." : "Aucune modification en attente."}
-              </p>
-              <div className="flex flex-col-reverse gap-2 sm:flex-row">
-                <Button variant="outline" onClick={() => onOpenChange(false)}>
-                  Annuler
-                </Button>
-                <Button
-                  disabled={
-                    savingSettings ||
-                    !settingsDirty ||
-                    !settingsDraft.workspace.trim() ||
-                    settingsDraft.api_port < 1024 ||
-                    settingsDraft.api_port > 65535
-                  }
-                  onClick={saveSettings}
-                >
-                  {savingSettings && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Enregistrer
-                </Button>
+            ) : (
+              <div className="m-5 flex items-center gap-2 rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Chargement des paramètres…
               </div>
-            </div>
-          </>
-        ) : (
-          <div className="m-5 flex items-center gap-2 rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Chargement des paramètres...
+            )}
           </div>
-        )}
+        </div>
       </DialogContent>
     </Dialog>
   );

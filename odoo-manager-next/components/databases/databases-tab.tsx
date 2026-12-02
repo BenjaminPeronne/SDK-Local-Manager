@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Copy,
+  Database,
   ExternalLink,
   KeyRound,
   Languages,
@@ -56,11 +57,23 @@ import { dependencySummary } from "@/components/databases/dependencies-dialog";
 import { DropDatabaseDialog } from "@/components/databases/drop-database-dialog";
 import { FirstDatabaseCallout } from "@/components/databases/first-database-callout";
 
-// Couleur de l'échéance : grise au loin, orange dans les deux semaines, rouge dans les trois jours.
+// Couleur de l'échéance : orange dans les sept derniers jours, rouge si l’échéance est dépassée.
 const DELETION_BADGE_VARIANTS: Record<RetentionTone, "secondary" | "warning" | "danger"> = {
   muted: "secondary",
   warning: "warning",
   danger: "danger",
+};
+
+const POSTGRES_STATUS_LABELS: Record<string, string> = {
+  running: "En marche",
+  exited: "Arrêté",
+  created: "Arrêté",
+  paused: "En pause",
+  restarting: "Redémarrage",
+  removing: "Suppression en cours",
+  dead: "En panne",
+  absent: "Non créé",
+  "docker off": "Docker arrêté",
 };
 
 type DatabaseView = "cards" | "list";
@@ -153,7 +166,8 @@ export function DatabasesTab({
   }
   const DatabaseItem = listView ? "button" : InteractiveCard;
   const projectName = selectedProject?.name;
-  const postgresRunning = selectedProject?.postgres_status === "running";
+  const postgresStatus = selectedProject?.postgres_status ?? "absent";
+  const postgresRunning = postgresStatus === "running";
   const databasesKey = odooDatabases.join(",");
   useEffect(() => {
     if (!projectName || !postgresRunning || !databasesKey) return;
@@ -370,7 +384,7 @@ export function DatabasesTab({
                     )}
                     onClick={() => chooseDatabase(db)}
                   >
-                    <div className="flex min-w-0 items-start gap-2 pr-44">
+                    <div className="flex min-w-0 items-start gap-2 pr-24">
                       <span className={cn("min-w-0 break-all", REFINED_IDENTIFIER)}>{db}</span>
                       {db === selectedDb && (
                         <CheckCircle2 aria-label="Base de travail" className="h-4 w-4 shrink-0 text-primary" />
@@ -413,16 +427,6 @@ export function DatabasesTab({
                     </div>
                   </DatabaseItem>
                   <div className={cn("absolute right-2 flex gap-1", listView ? "sdk-database-list-actions" : "top-2")}>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      title={`Ouvrir ${db} sur un téléphone`}
-                      aria-label={`Ouvrir ${db} sur un téléphone`}
-                      onClick={() => setMobileDb(db)}
-                    >
-                      <Smartphone className="h-4 w-4" />
-                      Mobile
-                    </Button>
                     <DropdownMenu.Root modal={false}>
                       <DropdownMenu.Trigger>
                         <Button
@@ -440,6 +444,10 @@ export function DatabasesTab({
                         <DropdownMenu.Label className="truncate" title={db}>
                           Actions sur {db}
                         </DropdownMenu.Label>
+                        <DropdownMenu.Item onSelect={() => setMobileDb(db)}>
+                          <Smartphone className="h-4 w-4" />
+                          Ouvrir sur un téléphone
+                        </DropdownMenu.Item>
                         <DropdownMenu.Separator />
                         <DropdownMenu.Label>Entretenir la base</DropdownMenu.Label>
                         <DropdownMenu.Item
@@ -450,7 +458,7 @@ export function DatabasesTab({
                           <span>
                             <span className="block">Régénérer les ressources d’affichage</span>
                             <span className="block text-xs text-muted-foreground">
-                              Reconstruit les assets de la base
+                              Les styles et scripts d’Odoo sont recréés à la prochaine ouverture d’une page.
                             </span>
                           </span>
                         </DropdownMenu.Item>
@@ -512,7 +520,7 @@ export function DatabasesTab({
                               onSelect={() => runDatabaseAction(db, "psql")}
                             >
                               <Terminal className="h-4 w-4" />
-                              Ouvrir PostgreSQL (psql)
+                              Ouvrir la console SQL de la base
                             </DropdownMenu.Item>
                           </DropdownMenu.SubContent>
                         </DropdownMenu.Sub>
@@ -550,10 +558,11 @@ export function DatabasesTab({
               <ChevronRight
                 className={cn("h-4 w-4 shrink-0 transition-transform", postgresDetailsOpen && "rotate-90")}
               />
-              <span className={cn("min-w-0", REFINED_ROW_TITLE)}>Infrastructure · PostgreSQL</span>
+              <Database className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span className={cn("min-w-0", REFINED_ROW_TITLE)}>Serveur des bases</span>
             </span>
-            <Badge variant={statusVariant(selectedProject?.postgres_status || "absent")} className="shrink-0">
-              {selectedProject?.postgres_status || "absent"}
+            <Badge variant={statusVariant(postgresStatus)} className="shrink-0">
+              {POSTGRES_STATUS_LABELS[postgresStatus] ?? "État inconnu"}
             </Badge>
           </button>
           {postgresDetailsOpen && (
@@ -565,7 +574,7 @@ export function DatabasesTab({
                 </div>
               </div>
               <div className="min-w-0 rounded-md bg-muted/55 p-3">
-                <div className="text-xs text-muted-foreground">Base Odoo ciblée</div>
+                <div className="text-xs text-muted-foreground">Base de travail</div>
                 <div
                   className={cn("mt-1 break-all", selectedDb ? REFINED_IDENTIFIER : "text-sm text-muted-foreground")}
                 >
@@ -573,7 +582,7 @@ export function DatabasesTab({
                 </div>
               </div>
               <p className="text-xs text-muted-foreground sm:col-span-2">
-                La console psql s’ouvre depuis le bouton « Actions » d’une base, dans le terminal du système.
+                Pour saisir des commandes SQL, ouvre la console depuis les actions d’une base (PostgreSQL).
               </p>
             </div>
           )}

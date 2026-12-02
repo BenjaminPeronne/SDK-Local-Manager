@@ -14,23 +14,6 @@ export const SETTINGS_SECTIONS = [
 
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["id"];
 
-export const SETTINGS_SAVED_KEYS = [
-  "workspace",
-  "docker_executable",
-  "traefik_directory",
-  "allowed_origins",
-  "docker_poll_interval",
-  "api_port",
-  "sticky_header",
-  "interface_icon",
-  "interface_layout",
-  "seasonal_decorations",
-  "tune_postgres",
-  "auto_stop_projects",
-  "migration_banner_dismissed",
-  "beta_interface_banner_dismissed",
-] as const;
-
 export function SettingsSection({
   title,
   description,
@@ -41,11 +24,9 @@ export function SettingsSection({
   children: ReactNode;
 }) {
   return (
-    <section className="grid gap-4">
-      <div>
-        <h3 className="text-base font-semibold">{title}</h3>
-        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-      </div>
+    // Le titre est affiché en grand en haut du panneau des paramètres ; il reste le nom de la région.
+    <section aria-label={title} className="grid gap-4">
+      <p className="text-sm text-muted-foreground">{description}</p>
       {children}
     </section>
   );

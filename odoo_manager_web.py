@@ -9113,6 +9113,7 @@ INTERFACE_ONLY_SETTINGS = frozenset(
         "migration_banner_dismissed",
         "beta_interface_banner_dismissed",
         "interface_layout",
+        "fast_project_creation",
         "sticky_header",
         "seasonal_decorations",
         "tune_postgres",

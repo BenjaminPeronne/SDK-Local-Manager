@@ -1,14 +1,25 @@
 "use client";
 
 import { type Dispatch, type RefObject, type SetStateAction, useEffect, useState } from "react";
-import { Activity, AlertTriangle, CheckCircle2, Copy, Logs, Square, Terminal, Trash2 } from "lucide-react";
+import { DropdownMenu } from "@radix-ui/themes";
+import {
+  Activity,
+  AlertTriangle,
+  CheckCircle2,
+  Clock3,
+  Copy,
+  Loader2,
+  Logs,
+  Square,
+  Terminal,
+  Trash2,
+} from "lucide-react";
 import { api } from "@/lib/api";
-import { statusLabel, statusVariant } from "@/lib/format";
-import { isJobActive, isJobUnfinished, jobStopUnavailableReason } from "@/lib/jobs";
+import { statusLabel } from "@/lib/format";
+import { isJobActive, isJobUnfinished } from "@/lib/jobs";
 import { formatDiagnostics } from "@/lib/projects";
 import type { ExternalLogView, Job, Project, ProjectDiagnostics, Toast } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -29,7 +40,6 @@ type ActivityTabProps = {
   outputContent: string;
   projectJobs: Job[];
   pushToast: (kind: Toast["kind"], message: string) => void;
-  rawOutputVisible: boolean;
   refreshJobs: (detailJobId?: number | null) => Promise<void>;
   scopedExternalLogView: ExternalLogView | null;
   selectedJob: Job;
@@ -40,7 +50,6 @@ type ActivityTabProps = {
   setExternalLogView: Dispatch<SetStateAction<ExternalLogView | null>>;
   setJobToCancelId: Dispatch<SetStateAction<number | null>>;
   setLogDescriptionExpanded: Dispatch<SetStateAction<boolean>>;
-  setRawOutputVisible: Dispatch<SetStateAction<boolean>>;
   setSelectedJobId: Dispatch<SetStateAction<number | null>>;
   stopLiveLogStream: () => void;
 };
@@ -55,7 +64,6 @@ export function ActivityTab({
   outputContent,
   projectJobs,
   pushToast,
-  rawOutputVisible,
   refreshJobs,
   scopedExternalLogView,
   selectJob,
@@ -66,10 +74,11 @@ export function ActivityTab({
   setExternalLogView,
   setJobToCancelId,
   setLogDescriptionExpanded,
-  setRawOutputVisible,
   setSelectedJobId,
   stopLiveLogStream,
 }: ActivityTabProps) {
+  const [expandedOutputId, setExpandedOutputId] = useState<number | null>(null);
+  const [errorsOnly, setErrorsOnly] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [command, setCommand] = useState("");
   const [launchingCommand, setLaunchingCommand] = useState(false);
@@ -85,7 +94,7 @@ export function ActivityTab({
       const job = await createJob("container_command", { project: selectedProject.name, command });
       if (job) {
         setCommand("");
-        setRawOutputVisible(true);
+        setExpandedOutputId(job.id);
       }
     } finally {
       setLaunchingCommand(false);
@@ -158,18 +167,9 @@ export function ActivityTab({
       setClearingHistory(false);
     }
   }
-  async function deleteJob(jobId: number) {
-    try {
-      await api<{ ok: boolean }>(`/api/jobs/${jobId}`, { method: "DELETE" });
-      if (selectedJobId === jobId) {
-        stopLiveLogStream();
-        setSelectedJobId(null);
-        setExternalLogView(null);
-      }
-      await refreshJobs();
-    } catch (err) {
-      pushToast("error", err instanceof Error ? err.message : "Suppression de l'entrée impossible.");
-    }
+  const finishedJobIds = projectJobs.filter((job) => !isJobUnfinished(job)).map((job) => job.id);
+  function confirmHistoryDeletion(ids: number[]) {
+    if (selectedProject && ids.length) setHistoryToClear({ project: selectedProject.name, ids });
   }
   const outputTitle = scopedExternalLogView?.title || selectedJob?.title || "Aucune action sélectionnée";
   const outputProgress =
@@ -179,24 +179,66 @@ export function ActivityTab({
     outputTitleIsLong && !logDescriptionExpanded
       ? `${outputTitle.slice(0, LOG_DESCRIPTION_MAX_LENGTH).trimEnd()}…`
       : outputTitle;
-  // En mode affiné, un job terminé affiche d'abord son résultat ; la sortie brute se déplie à la demande.
+  // Une action terminée affiche son résultat avant les détails techniques.
   const finishedJobSummary =
     !scopedExternalLogView && selectedJob && !isJobUnfinished(selectedJob) ? selectedJob : null;
   const selectedJobStop =
     !scopedExternalLogView && selectedJob && isJobUnfinished(selectedJob) ? (
       <JobStopButton job={selectedJob} onRequest={setJobToCancelId} />
     ) : null;
+  const rawOutputVisible = finishedJobSummary !== null && finishedJobSummary.id === expandedOutputId;
   const rawOutputHidden = Boolean(finishedJobSummary) && !rawOutputVisible;
   // Rien à montrer : un terminal vide occuperait la moitié de l'onglet pour dire « Aucune sortie ».
   const outputEmpty = !scopedExternalLogView && !selectedJob;
   const emptyOutputHint = outputEmpty ? (
     <p className="rounded-md border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-      Sélectionne une action pour voir sa sortie, ou ouvre les logs Odoo.
+      Sélectionne une action pour lire son journal, ou ouvre le journal Odoo.
     </p>
   ) : null;
 
+  const errorJobs = projectJobs.filter((job) => job.status === "error");
+  const showErrorsOnly = errorsOnly && errorJobs.length > 0;
+  const displayedJobs = showErrorsOnly ? errorJobs : projectJobs;
+
   return (
-    <TabsContent value="logs">
+    <TabsContent value="logs" className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div role="group" aria-label="Filtrer l’activité" className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant={showErrorsOnly ? "outline" : "default"}
+            aria-pressed={!showErrorsOnly}
+            onClick={() => setErrorsOnly(false)}
+          >
+            Toutes {projectJobs.length}
+          </Button>
+          <Button
+            size="sm"
+            variant={showErrorsOnly ? "default" : "outline"}
+            aria-pressed={showErrorsOnly}
+            disabled={errorJobs.length === 0}
+            onClick={() => {
+              setErrorsOnly(true);
+              if (!finishedJobSummary || finishedJobSummary.status !== "error") {
+                setExpandedOutputId(null);
+                selectJob(errorJobs[0].id);
+              }
+            }}
+          >
+            Erreurs {errorJobs.length}
+          </Button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={() => onShowLogs()} disabled={!selectedProjectReady}>
+            <Logs className="h-4 w-4" />
+            Journal Odoo en direct
+          </Button>
+          <Button variant="outline" size="sm" onClick={showDiagnostics} disabled={!selectedProjectReady}>
+            <Activity className="h-4 w-4" />
+            Diagnostic du projet
+          </Button>
+        </div>
+      </div>
       <div
         ref={setActivityElement}
         className={cn(
@@ -210,86 +252,89 @@ export function ActivityTab({
             title="Activité du projet"
             count={projectJobs.length}
             actions={
-              projectJobs.some((job) => !isJobUnfinished(job)) && selectedProject ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    setHistoryToClear({
-                      project: selectedProject.name,
-                      ids: projectJobs.filter((job) => !isJobUnfinished(job)).map((job) => job.id),
-                    })
-                  }
-                >
-                  <Trash2 className="h-4 w-4" />
-                  Effacer
-                </Button>
+              finishedJobIds.length && selectedProject ? (
+                <DropdownMenu.Root modal={false}>
+                  <DropdownMenu.Trigger>
+                    <Button variant="outline" size="sm">
+                      <Trash2 className="h-4 w-4" />
+                      Effacer…
+                    </Button>
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Content align="end">
+                    <DropdownMenu.Item
+                      disabled={!finishedJobSummary}
+                      onSelect={() => finishedJobSummary && confirmHistoryDeletion([finishedJobSummary.id])}
+                    >
+                      Effacer l’action sélectionnée
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item onSelect={() => confirmHistoryDeletion(finishedJobIds)}>
+                      Effacer toutes les actions terminées
+                    </DropdownMenu.Item>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Root>
               ) : undefined
             }
           />
           {projectJobs.length ? (
-            <div
+            <ol
+              aria-label="Actions du projet"
               className={cn(
-                "max-h-[min(62vh,680px)] min-w-0 space-y-2 overflow-y-auto pr-1",
+                "max-h-[min(62vh,680px)] min-w-0 divide-y overflow-y-auto rounded-md border bg-card",
                 availableHeight !== null && "min-h-0 max-h-none flex-1",
               )}
             >
-              {projectJobs.map((job) => {
+              {displayedJobs.map((job) => {
                 const jobSelected = !scopedExternalLogView && selectedJob?.id === job.id;
+                const Icon =
+                  job.status === "done"
+                    ? CheckCircle2
+                    : job.status === "error"
+                      ? AlertTriangle
+                      : job.status === "running"
+                        ? Loader2
+                        : job.status === "cancelled" || job.status === "cancelling"
+                          ? Square
+                          : Clock3;
                 return (
-                  <div
-                    key={job.id}
-                    className={cn(
-                      "min-w-0 rounded-md border bg-card transition-colors",
-                      jobSelected
-                        ? "border-primary bg-selected ring-2 ring-primary/35"
-                        : "hover:border-primary/35 hover:bg-hover",
-                    )}
-                  >
-                    <div className="flex min-w-0 items-start gap-1">
-                      <button
-                        type="button"
-                        className={cn("min-w-0 flex-1 rounded-md p-3 text-left", REFINED_FOCUS_RING)}
-                        aria-pressed={jobSelected}
-                        title={job.title}
-                        onClick={() => selectJob(job.id)}
-                      >
-                        <Badge variant={statusVariant(job.status)}>{statusLabel(job.status)}</Badge>
-                        <span className="mt-2 line-clamp-2 break-words text-sm font-medium leading-5">{job.title}</span>
-                        <span className="mt-1 block text-xs tabular-nums text-muted-foreground">{job.started_at}</span>
-                        {job.status === "queued" && job.waiting_for && (
-                          <span className="mt-1 block break-words text-xs text-muted-foreground">
-                            {job.waiting_for}
-                          </span>
-                        )}
-                      </button>
-                      {!isJobUnfinished(job) && (
-                        <Button
-                          className="m-1 h-8 w-8 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                          variant="ghost"
-                          size="icon"
-                          title={`Supprimer l'historique ${job.title}`}
-                          aria-label={`Supprimer l'historique ${job.title}`}
-                          onClick={() => deleteJob(job.id)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                  <li key={job.id}>
+                    <button
+                      type="button"
+                      className={cn(
+                        "flex min-h-10 w-full min-w-0 items-center gap-2 px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                        jobSelected ? "bg-selected" : "hover:bg-hover",
                       )}
-                    </div>
-                    {isJobUnfinished(job) && (
-                      <div className="px-3 pb-3">
-                        <JobStopButton job={job} className="w-full" onRequest={setJobToCancelId} />
-                        {job.status !== "cancelling" && jobStopUnavailableReason(job) && (
-                          <p className="mt-1.5 break-words text-xs text-muted-foreground">
-                            {jobStopUnavailableReason(job)}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
+                      aria-pressed={jobSelected}
+                      title={job.title}
+                      onClick={() => {
+                        setExpandedOutputId(null);
+                        selectJob(job.id);
+                      }}
+                    >
+                      <span
+                        role="img"
+                        aria-label={statusLabel(job.status)}
+                        title={statusLabel(job.status)}
+                        className="shrink-0"
+                      >
+                        <Icon
+                          aria-hidden="true"
+                          className={cn(
+                            "h-4 w-4 text-muted-foreground",
+                            job.status === "done" && "text-emerald-600 dark:text-emerald-400",
+                            job.status === "error" && "text-destructive",
+                            job.status === "running" && "motion-safe:animate-spin text-primary",
+                          )}
+                        />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{job.title}</span>
+                      <span className="max-w-[40%] truncate text-xs tabular-nums text-muted-foreground">
+                        {job.started_at}
+                      </span>
+                    </button>
+                  </li>
                 );
               })}
-            </div>
+            </ol>
           ) : (
             <RefinedPanel className="border-dashed p-6 text-center">
               <Logs className="mx-auto h-6 w-6 text-muted-foreground" />
@@ -333,14 +378,6 @@ export function ActivityTab({
               >
                 <Terminal className="h-4 w-4" /> Commande Odoo
               </Button>
-              <Button variant="outline" size="sm" onClick={showDiagnostics} disabled={!selectedProjectReady}>
-                <Activity className="h-4 w-4" />
-                Diagnostic
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => onShowLogs()} disabled={!selectedProjectReady}>
-                <Logs className="h-4 w-4" />
-                Logs Odoo
-              </Button>
               <Button variant="outline" size="sm" onClick={copyOutput}>
                 <Copy className="h-4 w-4" />
                 Copier
@@ -356,11 +393,11 @@ export function ActivityTab({
               )}
             >
               <label htmlFor="project-container-command" className="block text-sm font-semibold">
-                Commande dans le conteneur Odoo · {selectedProject?.name}
+                Commande dans l’environnement Odoo de {selectedProject?.name}
               </label>
               <p className="text-xs text-muted-foreground">
-                Une commande à la fois, sans session interactive ; sa sortie apparaît dans l’activité. Les commandes
-                peuvent modifier le projet.
+                Exécute une commande à la fois. Son résultat apparaît dans l’activité. Les commandes peuvent modifier le
+                projet.
               </p>
               <div className="flex flex-wrap gap-2 sm:flex-nowrap">
                 <Input
@@ -386,19 +423,16 @@ export function ActivityTab({
           <div className={cn("min-w-0 p-4", availableHeight !== null && "flex min-h-0 flex-1 flex-col")}>
             <div className={cn(availableHeight !== null && "min-h-0 max-h-[50%] shrink-0 overflow-y-auto")}>
               {!scopedExternalLogView && selectedJob && <JobCancelState job={selectedJob} action={selectedJobStop} />}
-              {!scopedExternalLogView && selectedJob && (isJobActive(selectedJob) || selectedJob.status === "done") && (
+              {!scopedExternalLogView && selectedJob && isJobActive(selectedJob) && (
                 <>
                   <JobProgressPanel
-                    label={selectedJob.status === "done" ? "Terminée" : outputProgress?.label || "Traitement en cours"}
-                    percent={selectedJob.status === "done" ? 100 : (outputProgress?.percent ?? 0)}
-                    completed={selectedJob.status === "done"}
+                    label={outputProgress?.label || "Traitement en cours"}
+                    percent={outputProgress?.percent ?? 0}
                     action={selectedJobStop}
                   />
-                  {isJobActive(selectedJob) && (
-                    <p className="mb-3 text-xs text-muted-foreground">
-                      L’avancement est en partie estimé ; chaque étape peut prendre plus ou moins de temps.
-                    </p>
-                  )}
+                  <p className="mb-3 text-xs text-muted-foreground">
+                    L’avancement est en partie estimé. Chaque étape peut prendre plus ou moins de temps.
+                  </p>
                 </>
               )}
               {finishedJobSummary && (
@@ -464,9 +498,12 @@ export function ActivityTab({
                     variant="outline"
                     size="sm"
                     aria-expanded={rawOutputVisible}
-                    onClick={() => setRawOutputVisible((visible) => !visible)}
+                    onClick={() => {
+                      setExpandedOutputId(rawOutputVisible ? null : finishedJobSummary.id);
+                      if (!rawOutputVisible) enableLogAutoFollow();
+                    }}
                   >
-                    {rawOutputVisible ? "Masquer la sortie brute" : "Afficher la sortie brute"}
+                    {rawOutputVisible ? "Masquer la sortie technique" : "Afficher la sortie technique"}
                   </Button>
                 </div>
               )}
@@ -495,10 +532,13 @@ export function ActivityTab({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Effacer l’historique du projet</DialogTitle>
+            <DialogTitle>Confirmer l’effacement</DialogTitle>
             <DialogDescription>
-              Supprimer {historyToClear?.ids.length} action(s) terminée(s) du projet {historyToClear?.project} ? Les
-              actions en cours et les autres projets seront conservés.
+              {historyToClear &&
+                (historyToClear.ids.length === 1
+                  ? `Effacer une action de l’historique de ${historyToClear.project} ?`
+                  : `Effacer ${historyToClear.ids.length} actions de l’historique de ${historyToClear.project} ?`)}{" "}
+              Les actions en cours sont conservées.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -506,7 +546,7 @@ export function ActivityTab({
               Annuler
             </Button>
             <Button variant="destructive" disabled={clearingHistory} onClick={() => void clearJobs()}>
-              Effacer l’historique
+              Effacer
             </Button>
           </div>
         </DialogContent>

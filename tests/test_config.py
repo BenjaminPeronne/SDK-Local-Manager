@@ -110,6 +110,17 @@ class SettingsTests(unittest.TestCase):
             "refined",
         )
 
+    def test_fast_project_creation_is_optional_and_persisted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            store = SettingsStore(root, config_file=root / "config.json")
+
+            self.assertFalse(store.load().fast_project_creation)
+            store.update({"fast_project_creation": True})
+            self.assertTrue(store.load().fast_project_creation)
+            store.update({"fast_project_creation": False})
+            self.assertFalse(store.load().fast_project_creation)
+
     def test_seasonal_decorations_are_on_unless_turned_off(self):
         self.assertTrue(ManagerSettings.from_dict({}, "/tmp/workspace").seasonal_decorations)
         self.assertFalse(

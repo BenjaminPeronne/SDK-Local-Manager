@@ -414,25 +414,23 @@ export function RepositoryBranchPicker({
           aria-label={`Branche ${current || "inconnue"}${repository.commit ? `, commit ${shortCommit(repository.commit)}` : ""} de ${repository.name} : vérifier les mises à jour${locked ? "" : " ou changer de branche"}`}
         >
           <GitBranch className="h-3 w-3 shrink-0" aria-hidden="true" />
-          <span className="font-sans font-normal text-muted-foreground">Branche</span>
           <span className="truncate">{current || "branche ?"}</span>
           {repository.commit && (
             <span className="shrink-0 font-normal text-muted-foreground">· {shortCommit(repository.commit)}</span>
           )}
-          <span className="shrink-0 font-sans text-primary">{locked ? "Vérifier" : "Gérer"}</span>
           <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
         </button>
       </Popover.Trigger>
       {check && repositoryUpdateAvailable(check) && (
         <button
           type="button"
-          className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-amber-300"
+          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-primary/10 px-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           title={`Un commit plus récent (${shortCommit(check.remote_commit)}) est sur le serveur pour la branche ${current} - cliquer pour le voir et mettre à jour`}
           aria-label={`Mise à jour disponible pour ${repository.name} : commit ${shortCommit(check.remote_commit)} sur le serveur`}
           onClick={() => changeOpen(true)}
         >
           <ArrowDownToLine className="h-3 w-3 shrink-0" aria-hidden="true" />
-          Mise à jour disponible
+          Nouvelle version · Récupérer…
         </button>
       )}
       {/* Jamais plus haute que la place libre au-dessus ou au-dessous du bouton : la liste des branches

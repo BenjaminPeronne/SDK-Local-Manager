@@ -34,49 +34,56 @@ export const DialogClose = RadixDialog.Close;
 
 export const DialogContent = React.forwardRef<
   React.ElementRef<typeof RadixDialog.Content>,
-  React.ComponentPropsWithoutRef<typeof RadixDialog.Content>
->(({ className, children, onPointerDownOutside, onInteractOutside, onKeyDown, ...props }, ref) => (
-  <RadixDialog.Content
-    ref={ref}
-    size="3"
-    onKeyDown={(event) => {
-      onKeyDown?.(event);
-      submitOnEnter(event);
-    }}
-    onPointerDownOutside={(event) => {
-      if (insideToasts(event)) event.preventDefault();
-      onPointerDownOutside?.(event);
-    }}
-    onInteractOutside={(event) => {
-      if (insideToasts(event)) event.preventDefault();
-      onInteractOutside?.(event);
-    }}
-    // Rythme vertical par défaut : sans lui, chaque fenêtre recollait son en-tête, son contenu et
-    // ses boutons, et chaque nouvelle fenêtre naissait avec des blocs collés. Une fenêtre à mise
-    // en page propre le remplace par sa classe `gap-*`.
-    className={cn(
-      "relative flex max-h-[calc(100dvh-2rem-max(2rem,6dvh))] w-[calc(100vw-2rem)] max-w-lg flex-col gap-5 overflow-y-auto",
-      className,
-    )}
-    {...props}
-  >
-    {children}
-    <RadixDialog.Close>
-      {/* Variante « soft » : la croix a un fond visible au repos, là où la variante fantôme
+  React.ComponentPropsWithoutRef<typeof RadixDialog.Content> & { showCloseButton?: boolean }
+>(
+  (
+    { className, children, onPointerDownOutside, onInteractOutside, onKeyDown, showCloseButton = true, ...props },
+    ref,
+  ) => (
+    <RadixDialog.Content
+      ref={ref}
+      size="3"
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        submitOnEnter(event);
+      }}
+      onPointerDownOutside={(event) => {
+        if (insideToasts(event)) event.preventDefault();
+        onPointerDownOutside?.(event);
+      }}
+      onInteractOutside={(event) => {
+        if (insideToasts(event)) event.preventDefault();
+        onInteractOutside?.(event);
+      }}
+      // Rythme vertical par défaut : sans lui, chaque fenêtre recollait son en-tête, son contenu et
+      // ses boutons, et chaque nouvelle fenêtre naissait avec des blocs collés. Une fenêtre à mise
+      // en page propre le remplace par sa classe `gap-*`.
+      className={cn(
+        "relative flex max-h-[calc(100dvh-2rem-max(2rem,6dvh))] w-[calc(100vw-2rem)] max-w-lg flex-col gap-5 overflow-y-auto",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      {showCloseButton && (
+        <RadixDialog.Close>
+          {/* Variante « soft » : la croix a un fond visible au repos, là où la variante fantôme
           la laissait se confondre avec le fond de la fenêtre. */}
-      <IconButton
-        className="absolute right-3 top-3"
-        size="2"
-        variant="soft"
-        color="gray"
-        aria-label="Fermer"
-        title="Fermer"
-      >
-        <X className="h-4 w-4" />
-      </IconButton>
-    </RadixDialog.Close>
-  </RadixDialog.Content>
-));
+          <IconButton
+            className="absolute right-3 top-3"
+            size="2"
+            variant="soft"
+            color="gray"
+            aria-label="Fermer"
+            title="Fermer"
+          >
+            <X className="h-4 w-4" />
+          </IconButton>
+        </RadixDialog.Close>
+      )}
+    </RadixDialog.Content>
+  ),
+);
 DialogContent.displayName = "DialogContent";
 
 export function DialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {

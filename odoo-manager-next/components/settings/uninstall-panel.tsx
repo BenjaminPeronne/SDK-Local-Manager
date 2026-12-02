@@ -6,7 +6,6 @@ import { isJobUnfinished } from "@/lib/jobs";
 import type { Job, Toast } from "@/lib/types";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmButton } from "@/components/settings/disk-usage-panel";
-import { SettingsSection } from "@/components/settings/settings-section";
 
 /**
  * Le backend arrête d'abord les conteneurs et efface ce qu'ils ont écrit (dossiers que le
@@ -35,10 +34,16 @@ export function UninstallPanel({
   }, [job, deleteProjects, pushToast]);
 
   return (
-    <SettingsSection
-      title="Désinstaller"
-      description="Retire l’application de cet ordinateur, avec ce qu’elle a installé et ses réglages."
-    >
+    // Sous-partie de « Avancé » : elle garde son propre titre visible.
+    <section aria-labelledby="uninstall-title" className="grid gap-4">
+      <div>
+        <h4 id="uninstall-title" className="text-base font-semibold">
+          Désinstaller
+        </h4>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Retire l’application de cet ordinateur, avec ce qu’elle a installé et ses réglages.
+        </p>
+      </div>
       <div className="grid gap-3">
         <p className="text-xs leading-relaxed text-muted-foreground">
           Les projets sont arrêtés, ainsi que l’accès aux projets par leur adresse et les outils de test des e-mails et
@@ -78,6 +83,6 @@ export function UninstallPanel({
           )}
         </div>
       </div>
-    </SettingsSection>
+    </section>
   );
 }

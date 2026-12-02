@@ -134,7 +134,7 @@ export function WelcomeScreen({
             action={docker.action}
           />
           <WelcomeStatus
-            title="Traefik"
+            title="Accès aux projets dans le navigateur"
             ready={Boolean(traefik?.ready)}
             busy={!traefik}
             waiting={traefik?.waiting}
@@ -144,12 +144,12 @@ export function WelcomeScreen({
           />
           {mailpit && (
             <WelcomeStatus
-              title="Mailpit"
+              title="E-mails de test"
               ready={mailpit.running}
               optional
               readyLabel="Démarré"
               pendingLabel="Facultatif"
-              message={mailpit.message}
+              message={mailpit.running ? "Les e-mails des bases configurées pour les tests arrivent ici." : mailpit.message}
               action={
                 mailpit.running ? (
                   <Button size="sm" variant="outline" onClick={onOpenMailpit}>
@@ -239,10 +239,13 @@ function WelcomeStatus({
       ) : (
         <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
       )}
-      <span className="w-20 shrink-0 text-sm font-semibold">{title}</span>
-      <p className="min-w-0 flex-1 break-words text-sm text-muted-foreground" title={detail || undefined}>
-        {message}
-      </p>
+      {/* Nom au-dessus du message : ni l'un ni l'autre n'est coupé mot à mot par une colonne étroite. */}
+      <div className="min-w-[12rem] flex-1">
+        <p className="text-sm font-semibold">{title}</p>
+        <p className="break-words text-sm text-muted-foreground" title={detail || undefined}>
+          {message}
+        </p>
+      </div>
       <Badge className="shrink-0" variant={ready ? "success" : "outline"}>
         {ready ? readyLabel : pendingLabel}
       </Badge>

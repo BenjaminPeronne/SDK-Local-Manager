@@ -108,6 +108,7 @@ class ManagerSettings:
     interface_icon: str = "manager"
     # « refined » : onglets dans l'en-tête et panneau arrondi ; « classic » : onglets sous l'en-tête.
     interface_layout: str = "refined"
+    fast_project_creation: bool = False
     # Petites décorations pendant les fêtes (Pâques, Halloween, Noël, Nouvel An) : activées tant qu'on ne les coupe pas.
     seasonal_decorations: bool = True
     # Réglages PostgreSQL de chaque projet calculés d'après la mémoire et les processeurs de Docker
@@ -170,6 +171,7 @@ class ManagerSettings:
             sticky_header=bool(payload.get("sticky_header", False)),
             interface_icon=interface_icon,
             interface_layout=interface_layout,
+            fast_project_creation=bool(payload.get("fast_project_creation", False)),
             seasonal_decorations=bool(payload.get("seasonal_decorations", True)),
             tune_postgres=bool(payload.get("tune_postgres", True)),
             auto_stop_projects=bool(payload.get("auto_stop_projects", True)),

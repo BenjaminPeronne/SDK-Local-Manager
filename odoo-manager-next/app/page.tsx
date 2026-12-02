@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Boxes, Database, Logs, Settings } from "lucide-react";
+import { AlertTriangle, Boxes, Database, Loader2, Logs, Play, Settings } from "lucide-react";
 import { useApiAvailability } from "@/hooks/use-api-availability";
 import { useAppUpdate } from "@/hooks/use-app-update";
 import { useUpdateInstaller } from "@/hooks/use-update-installer";
@@ -42,7 +42,7 @@ import { latestModuleSourcesJob, type ModuleSourceGroup } from "@/lib/module-sou
 import { moduleRepositoryUrlError, socleAppInstalled } from "@/lib/modules";
 import { gitlabTokenNotice } from "@/lib/gitlab-token";
 import { noticeSnoozed } from "@/lib/notice-snooze";
-import { fallbackManagerSettings, firstOdooDatabase } from "@/lib/projects";
+import { firstOdooDatabase } from "@/lib/projects";
 import { deletionDate, deletionLabel, notificationKey, upcomingDeletions } from "@/lib/retention";
 import type {
   AddonLinksStatus,
@@ -68,7 +68,8 @@ import type {
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { isWslSetupPending } from "@/lib/wsl-setup";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Notice } from "@/components/common/notice";
 import { ToastStack } from "@/components/common/toast-stack";
 import { AdminPasswordDialog } from "@/components/databases/admin-password-dialog";
@@ -207,7 +208,6 @@ export default function Home() {
   const [duplicateDbOpen, setDuplicateDbOpen] = useState(false);
   const [dependenciesOpen, setDependenciesOpen] = useState(false);
   const [pendingDatabaseAction, setPendingDatabaseAction] = useState<PendingDatabaseAction | null>(null);
-  const [rawOutputVisible, setRawOutputVisible] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [updateAllDialogOpen, setUpdateAllDialogOpen] = useState(false);
   const [updateScope, setUpdateScope] = useState<"imported" | "all">("all");
@@ -351,7 +351,6 @@ export default function Home() {
   const wslSetupPrompted = useRef(false);
   const gitlabTokenChecked = useRef(false);
   const logOutputRef = useRef<HTMLPreElement>(null);
-  const previousSelectedJobRef = useRef<{ id: number | null; status: string | null }>({ id: null, status: null });
   const logAutoFollow = useRef(true);
   const lastLogOutputSource = useRef("");
   const logStreamRef = useRef<EventSource | null>(null);
@@ -382,6 +381,7 @@ export default function Home() {
     () => overview?.projects.find((project) => project.name === selectedProjectName),
     [overview, selectedProjectName],
   );
+  const selectedProjectOnline = selectedProject?.odoo_status === "running";
   const selectedAppIcon = settings?.interface_icon === "local" ? localIcon : appIcon;
   const odooDatabases = useMemo(
     () => (selectedProject?.databases || []).filter((database) => database !== "postgres"),
@@ -447,6 +447,7 @@ export default function Home() {
     selectedProjectName,
     activeTab,
     activeTab !== "modules" ||
+      !selectedProjectOnline ||
       (!loadingModules && modulesContext === JSON.stringify([selectedProjectName, selectedDb])),
   );
   const { projectHeaderRef, projectHeaderHeight, projectTabsRef, projectTabsHeight, projectHeaderCompact } =
@@ -487,7 +488,6 @@ export default function Home() {
     return [];
   }, [jobs, moduleByName, selectedProject?.name]);
   const openSettingsDialog = useCallback(() => {
-    setSettingsDraft(fallbackManagerSettings(settings, overview, systemStatus));
     setSettingsOpen(true);
     setStoredRikaCredentials(null);
     window.sdkDesktop
@@ -503,10 +503,10 @@ export default function Home() {
         if (status.connected) return bridge.gitlabCheck().then(setGitlabStatus);
       })
       .catch(() => setGitlabStatus(null));
-    void loadSettings();
+    if (!settingsDraft) void loadSettings();
     void loadSshKeys();
     void loadManagerErrors();
-  }, [loadSettings, overview, setSettingsDraft, settings, systemStatus]);
+  }, [loadSettings, settingsDraft]);
 
   const loadCreationPrerequisites = useCallback(async () => {
     setLoadingCreationPrerequisites(true);
@@ -564,7 +564,7 @@ export default function Home() {
   const refreshModules = useCallback(async () => {
     const projectName = selectedProject?.name;
     const generation = ++modulesRequestGeneration.current;
-    if (!projectName || !selectedDb || selectedDb === "postgres") {
+    if (!selectedProjectOnline || !projectName || !selectedDb || selectedDb === "postgres") {
       setModules([]);
       setModulesContext("");
       setModuleRepositories([]);
@@ -597,7 +597,7 @@ export default function Home() {
     } finally {
       if (generation === modulesRequestGeneration.current) setLoadingModules(false);
     }
-  }, [pushToast, refreshOverview, selectedDb, selectedProject?.name, setSelectedModules]);
+  }, [pushToast, refreshOverview, selectedDb, selectedProject?.name, selectedProjectOnline, setSelectedModules]);
 
   useEffect(() => {
     const completionKey = jobs
@@ -1025,7 +1025,7 @@ export default function Home() {
     }
   }
 
-  async function startProjectFromSidebar(project: Project) {
+  async function startProject(project: Project) {
     const job = await createJob("start_project", { project: project.name });
     if (job) {
       schedule(refreshOverview, 1800);
@@ -1210,7 +1210,7 @@ export default function Home() {
       );
       setUpdateLocalExcludedModules(database?.local_excluded_modules || database?.ignored_missing_modules || []);
     } catch (err) {
-      pushToast("info", err instanceof Error ? err.message : "Précontrôle du filestore indisponible.");
+      pushToast("info", err instanceof Error ? err.message : "La vérification des fichiers joints a échoué.");
     } finally {
       setCheckingUpdatePrerequisites(false);
       setUpdateAllDialogOpen(true);
@@ -1248,14 +1248,14 @@ export default function Home() {
     stopLiveLogStream();
     logStreamLinesRef.current = null;
     setExternalLogView({
-      title: `Logs Odoo${raw ? " (traces complètes)" : ""} - ${projectName}`,
-      content: "Connexion au flux de logs en direct…",
+      title: `Journal Odoo${raw ? " (traces complètes)" : ""} - ${projectName}`,
+      content: "Ouverture du journal Odoo en direct…",
       project: projectName,
       logs: raw ? "full" : "summary",
     });
     enableLogAutoFollow();
     if (typeof EventSource === "undefined") {
-      pushToast("error", "Le suivi en direct des logs n'est pas disponible dans cet environnement.");
+      pushToast("error", "Le journal Odoo en direct n’est pas disponible dans cet environnement.");
       return;
     }
     const source = new EventSource(
@@ -1292,7 +1292,7 @@ export default function Home() {
       stopLiveLogStream();
     });
     source.onerror = () => {
-      if (logStreamRef.current === source) pushToast("error", "Flux de logs interrompu, nouvelle tentative en cours…");
+      if (logStreamRef.current === source) pushToast("error", "Le journal Odoo a été interrompu. Reconnexion en cours…");
     };
   }
 
@@ -1312,7 +1312,6 @@ export default function Home() {
   function selectJob(jobId: number) {
     stopLiveLogStream();
     setExternalLogView(null);
-    setRawOutputVisible(false);
     enableLogAutoFollow();
     focusJob(jobId);
   }
@@ -1407,7 +1406,7 @@ export default function Home() {
   }
 
   async function regenerateOdooAssets() {
-    const db = selectedDatabaseOrNotify("la régénération des assets");
+    const db = selectedDatabaseOrNotify("la régénération des ressources d’affichage");
     if (!db || !selectedProject) return;
     await createJob("regenerate_assets", { project: selectedProject.name, db });
   }
@@ -1480,7 +1479,14 @@ export default function Home() {
     [moduleByName, selectedModuleList],
   );
   const selectedProjectReady = Boolean(selectedProject);
-  const selectedProjectOnline = selectedProject?.odoo_status === "running";
+  const projectLifecycleJobs = projectJobs.filter(
+    (job) =>
+      isJobUnfinished(job) &&
+      (job.title === `Démarrer ${selectedProjectName}` || job.title === `Arrêter ${selectedProjectName}`),
+  );
+  const selectedProjectLifecycleJob =
+    projectLifecycleJobs.find(isJobActive) ?? projectLifecycleJobs[0];
+  const selectedProjectStarting = selectedProjectLifecycleJob?.title.startsWith("Démarrer ") ?? false;
   // Projet démarré sans aucune base : seuls les onglets Bases et Réglages ont un sens, et la
   // création de base devient l'étape recommandée. `selectedDb` reste renseigné pendant une sonde
   // Postgres momentanément vide : il évite de masquer les onglets d'un projet qui a des bases.
@@ -1488,8 +1494,8 @@ export default function Home() {
   // Un projet tout juste créé n'a pas encore de base, mais son journal de création se consulte.
   const selectedProjectHasJobs = projectJobs.length > 0;
   const projectTabVisible: Record<string, boolean> = {
-    bases: selectedProjectOnline,
-    modules: selectedProjectOnline && !awaitingFirstDatabase,
+    bases: selectedProjectReady,
+    modules: selectedProjectReady && !awaitingFirstDatabase,
     // Projet arrêté : l'activité reste visible, elle explique souvent pourquoi il ne démarre pas.
     logs: !awaitingFirstDatabase || selectedProjectHasJobs,
     actions: true,
@@ -1502,10 +1508,13 @@ export default function Home() {
 
   // Un onglet masqué ne reste jamais actif.
   useEffect(() => {
+    if (pendingSelectedProjectArrival && (activeTab === "bases" || activeTab === "modules")) {
+      setActiveTab("logs");
+    }
     if (awaitingFirstDatabase && (activeTab === "modules" || (activeTab === "logs" && !selectedProjectHasJobs))) {
       setActiveTab("bases");
     }
-  }, [activeTab, awaitingFirstDatabase, selectedProjectHasJobs]);
+  }, [activeTab, awaitingFirstDatabase, pendingSelectedProjectArrival, selectedProjectHasJobs]);
   // Sans projet ouvert, les onglets n'offrent que des panneaux vides : l'accueil prend la place.
   const showWelcome = !projectViewOpen;
   const dockerRunning = Boolean(systemStatus?.docker.running);
@@ -1520,7 +1529,7 @@ export default function Home() {
       const target = event.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable=true]")) return;
       // Échap sert d'abord à vider la sélection de modules.
-      if (activeTab === "modules" && selectedModules.size > 0) return;
+      if (selectedProjectOnline && activeTab === "modules" && selectedModules.size > 0) return;
       setSelectedProjectName("");
       setSelectedDb("");
       // Le bouton du projet garderait sinon son anneau de focus, sans être sélectionné.
@@ -1528,7 +1537,7 @@ export default function Home() {
     }
     window.addEventListener("keydown", backToWelcomeOnEscape);
     return () => window.removeEventListener("keydown", backToWelcomeOnEscape);
-  }, [activeTab, selectedModules, selectedProject, showWelcome]);
+  }, [activeTab, selectedModules, selectedProject, selectedProjectOnline, showWelcome]);
   const canUseDb = Boolean(selectedDb && odooDatabases.includes(selectedDb));
   const moduleSourcesJob = useMemo(
     () => latestModuleSourcesJob(jobs, selectedProject?.name),
@@ -1580,26 +1589,6 @@ export default function Home() {
   }, [outputSource]);
 
   useEffect(() => {
-    if (rawOutputVisible) enableLogAutoFollow();
-  }, [rawOutputVisible, enableLogAutoFollow]);
-
-  // Un job suivi en direct garde sa sortie affichée quand il se termine, au lieu de se replier sous l'utilisateur.
-  useEffect(() => {
-    const previous = previousSelectedJobRef.current;
-    const current = { id: selectedJob?.id ?? null, status: selectedJob?.status ?? null };
-    if (
-      previous.id === current.id &&
-      previous.status &&
-      isJobUnfinished({ status: previous.status }) &&
-      current.status &&
-      !isJobUnfinished({ status: current.status })
-    ) {
-      setRawOutputVisible(true);
-    }
-    previousSelectedJobRef.current = current;
-  }, [selectedJob?.id, selectedJob?.status]);
-
-  useEffect(() => {
     if (activeTab !== "logs") return;
     if (lastLogOutputSource.current !== outputSource) {
       lastLogOutputSource.current = outputSource;
@@ -1608,15 +1597,9 @@ export default function Home() {
     if (logAutoFollow.current) scrollLogOutputToBottom();
   }, [activeTab, outputContent, outputSource, scrollLogOutputToBottom]);
 
-  useEffect(() => {
-    if (!selectedProjectOnline && (activeTab === "bases" || activeTab === "modules")) {
-      setActiveTab("logs");
-    }
-  }, [activeTab, selectedProjectOnline]);
-
   const hasModuleSelection = selectedModules.size > 0;
   useEffect(() => {
-    if (activeTab !== "modules" || !hasModuleSelection) return;
+    if (!selectedProjectOnline || activeTab !== "modules" || !hasModuleSelection) return;
     function clearSelectionOnEscape(event: KeyboardEvent) {
       // Une fenêtre ou un menu Radix consomme déjà Échap ; un champ de saisie le garde pour lui.
       if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -1627,7 +1610,7 @@ export default function Home() {
     }
     window.addEventListener("keydown", clearSelectionOnEscape);
     return () => window.removeEventListener("keydown", clearSelectionOnEscape);
-  }, [activeTab, hasModuleSelection, setSelectedModules]);
+  }, [activeTab, hasModuleSelection, selectedProjectOnline, setSelectedModules]);
 
   if (initializing) {
     return (
@@ -1660,7 +1643,7 @@ export default function Home() {
   } satisfies Omit<ModuleSelectionBarProps, "filteredCount" | "allFilteredSelected" | "onSelectAllFiltered">;
 
   const showFloatingModuleActions =
-    activeTab === "modules" && selectedModuleList.length > 0 && moduleSelectionBannerHidden;
+    selectedProjectOnline && activeTab === "modules" && selectedModuleList.length > 0 && moduleSelectionBannerHidden;
 
   function openProject(project: Project) {
     if (project.name === selectedProjectName) return;
@@ -1668,7 +1651,7 @@ export default function Home() {
     if (selectedProjectName) projectTabs.current[JSON.stringify([workspace, selectedProjectName])] = activeTab;
     const remembered = projectTabs.current[JSON.stringify([workspace, project.name])];
     setSelectedProjectName(project.name);
-    setActiveTab(remembered || (project.odoo_status === "running" ? "bases" : "logs"));
+    setActiveTab(remembered || "bases");
   }
 
   const projectTabsList = (
@@ -1679,7 +1662,7 @@ export default function Home() {
       )}
       style={{
         gridTemplateColumns: ["bases", "modules", "logs", "actions"]
-          .map((tab) => (projectTabVisible[tab] ? "minmax(0,1fr)" : "minmax(0,0fr)"))
+          .map((tab) => (projectTabVisible[tab] ? "minmax(max-content,1fr)" : "minmax(0,0fr)"))
           .join(" "),
       }}
     >
@@ -1750,7 +1733,7 @@ export default function Home() {
           openUrl={openUrl}
           overview={overview}
           pushToast={pushToast}
-          startProject={startProjectFromSidebar}
+          startProject={startProject}
           stopProject={stopProjectFromSidebar}
           pendingProjectArrivals={pendingProjectArrivals}
           season={season}
@@ -1788,8 +1771,9 @@ export default function Home() {
             {/* Sans projet ouvert, l'en-tête et les onglets laissent la place à l'accueil. */}
             {!showWelcome && (
               <ProjectHeader
+                chooseDatabase={chooseDatabase}
                 createJob={createJob}
-                jobs={jobs}
+                odooDatabases={odooDatabases}
                 loading={loading}
                 mailpit={systemStatus?.mailpit}
                 iotbox={systemStatus?.iotbox}
@@ -1800,15 +1784,17 @@ export default function Home() {
                 projectHeaderCompact={projectHeaderCompact}
                 projectHeaderRef={projectHeaderRef}
                 pushToast={pushToast}
-                refreshAllViews={refreshAllViews}
+                refreshAllViews={activeTab === "modules" && selectedProjectOnline ? undefined : refreshAllViews}
                 refreshOverview={refreshOverview}
                 refreshSystemStatus={refreshSystemStatus}
                 schedule={schedule}
                 selectedDb={selectedDb}
                 selectedProject={selectedProject}
+                selectedProjectLifecycleJob={selectedProjectLifecycleJob}
                 selectedProjectOnline={selectedProjectOnline}
                 selectedProjectReady={selectedProjectReady}
                 setOpeningOdoo={setOpeningOdoo}
+                startProject={startProject}
                 stickyHeader={stickyHeader}
                 tabs={refinedInterface ? projectTabsList : undefined}
               />
@@ -1990,6 +1976,50 @@ export default function Home() {
                     </div>
                   )}
 
+                  {selectedProject &&
+                    !selectedProjectOnline &&
+                    (["bases", "modules"] as const).map((tab) => {
+                      const Icon = tab === "bases" ? Database : Boxes;
+                      return (
+                        <TabsContent key={tab} value={tab}>
+                          <div className="mx-auto mt-8 max-w-xl rounded-2xl border bg-card p-6 text-center sm:mt-16 sm:p-9">
+                            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                              <Icon className="h-6 w-6" aria-hidden="true" />
+                            </span>
+                            <h3 className="mt-4 text-xl font-semibold">
+                              {selectedProjectStarting ? "Le projet démarre" : "Le projet est arrêté"}
+                            </h3>
+                            <p className="mt-2 text-sm text-muted-foreground">
+                              {tab === "bases"
+                                ? "Démarre le projet pour voir ses bases, en créer une ou restaurer une sauvegarde."
+                                : "Démarre le projet pour consulter et gérer ses modules."}
+                            </p>
+                            <Button
+                              className="mt-5"
+                              disabled={
+                                loading ||
+                                Boolean(selectedProjectLifecycleJob) ||
+                                selectedProject.odoo_status === "docker off"
+                              }
+                              onClick={() => void startProject(selectedProject)}
+                            >
+                              {selectedProjectStarting ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <Play className="h-4 w-4" />
+                              )}
+                              {selectedProjectStarting ? "Démarrage…" : "Démarrer"}
+                            </Button>
+                            <p className="mt-3 text-xs text-muted-foreground">
+                              {selectedProject.odoo_status === "docker off"
+                                ? "Démarre Docker pour lancer ce projet."
+                                : "L’avancement s’affiche dans Activité."}
+                            </p>
+                          </div>
+                        </TabsContent>
+                      );
+                    })}
+
                   {selectedProjectOnline && (
                     <DatabasesTab
                       key={JSON.stringify([overview?.workspace, selectedProject?.name])}
@@ -2020,7 +2050,6 @@ export default function Home() {
                     <ModulesTab
                       canUseDb={canUseDb}
                       checkingUpdatePrerequisites={checkingUpdatePrerequisites}
-                      chooseDatabase={chooseDatabase}
                       createJob={createJob}
                       loading={loading}
                       loadingModules={loadingModules}
@@ -2032,7 +2061,6 @@ export default function Home() {
                       moduleSelectionBarProps={moduleSelectionBarProps}
                       selectionBannerRef={setModuleSelectionBanner}
                       showFloatingModuleActions={showFloatingModuleActions}
-                      odooDatabases={odooDatabases}
                       openRepositoryImport={() => openRepositoryImport()}
                       openUrl={openUrl}
                       openSocleDialog={openSocleDialog}
@@ -2065,7 +2093,6 @@ export default function Home() {
                     outputContent={outputContent}
                     projectJobs={projectJobs}
                     pushToast={pushToast}
-                    rawOutputVisible={rawOutputVisible}
                     refreshJobs={refreshJobs}
                     scopedExternalLogView={scopedExternalLogView}
                     selectedJob={selectedJob}
@@ -2076,7 +2103,6 @@ export default function Home() {
                     setExternalLogView={setExternalLogView}
                     setJobToCancelId={setJobToCancelId}
                     setLogDescriptionExpanded={setLogDescriptionExpanded}
-                    setRawOutputVisible={setRawOutputVisible}
                     setSelectedJobId={setSelectedJobId}
                     stopLiveLogStream={stopLiveLogStream}
                   />
@@ -2170,6 +2196,7 @@ export default function Home() {
       />
 
       <CreateProjectDialog
+        guided={!settings?.fast_project_creation}
         open={createProjectOpen}
         onOpenChange={setCreateProjectOpen}
         prerequisites={creationPrerequisites}

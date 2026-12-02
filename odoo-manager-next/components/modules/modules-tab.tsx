@@ -21,8 +21,6 @@ import {
   ChevronsUpDown,
   CloudDownload,
   FileArchive,
-  FolderGit2,
-  List,
   Loader2,
   MoreHorizontal,
   PlusCircle,
@@ -35,7 +33,7 @@ import { useModuleFilters, type ModuleView, MODULES_PER_PAGE } from "@/hooks/use
 import { useRepositoryUpdateChecks } from "@/hooks/use-repository-updates";
 import { groupModulesByRepository } from "@/lib/module-repositories";
 import { normalizeSearchText } from "@/lib/format";
-import type { Job, ModuleInfo, ModuleOrigin, ModuleRepository, Overview, Project } from "@/lib/types";
+import type { Job, ModuleInfo, ModuleRepository, Overview, Project } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,13 +47,12 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TabsContent } from "@/components/ui/tabs";
-import { MODULE_STATUS_FILTERS, moduleMatchesStatus, moduleOriginLabel } from "@/lib/modules";
+import { MODULE_STATUS_FILTERS, moduleMatchesStatus } from "@/lib/modules";
 import {
   REFINED_FOCUS_RING,
   REFINED_LABEL,
   REFINED_MODULE_COLUMNS,
   RefinedPanel,
-  RefinedSectionHeader,
 } from "@/components/common/refined-layout";
 import {
   groupExpanded,
@@ -68,7 +65,6 @@ import { ModuleSelectionBar, type ModuleSelectionBarProps } from "@/components/m
 type ModulesTabProps = {
   canUseDb: boolean;
   checkingUpdatePrerequisites: boolean;
-  chooseDatabase: (db: string, projectName?: string | undefined) => void;
   createJob: (action: string, payload?: Record<string, unknown>) => Promise<Job | null>;
   loading: boolean;
   loadingModules: boolean;
@@ -81,7 +77,6 @@ type ModulesTabProps = {
   >;
   selectionBannerRef: (element: HTMLDivElement | null) => void;
   showFloatingModuleActions: boolean;
-  odooDatabases: string[];
   openRepositoryImport: () => void;
   openUrl: (url?: string) => Promise<void>;
   openSocleDialog: () => void;
@@ -106,7 +101,6 @@ type ModulesTabProps = {
 export function ModulesTab({
   canUseDb,
   checkingUpdatePrerequisites,
-  chooseDatabase,
   createJob,
   loading,
   loadingModules,
@@ -116,7 +110,6 @@ export function ModulesTab({
   moduleSelectionBarProps,
   selectionBannerRef,
   showFloatingModuleActions,
-  odooDatabases,
   openRepositoryImport,
   openUrl,
   openSocleDialog,
@@ -159,9 +152,6 @@ export function ModulesTab({
   const [authorDialogOpen, setAuthorDialogOpen] = useState(false);
   const [authorSearch, setAuthorSearch] = useState("");
   const selectedAuthor = moduleFilters.authors.find((author) => author.value === moduleFilters.author);
-  const originLabel =
-    moduleFilters.origin === "all" ? "" : moduleOriginLabel(moduleFilters.origin as ModuleOrigin);
-  const extraFilterCount = Number(moduleFilters.origin !== "all") + Number(moduleFilters.author !== "all");
   const authorQuery = normalizeSearchText(authorSearch.trim());
   const matchingAuthors = moduleFilters.authors.filter((author) =>
     normalizeSearchText(author.label).includes(authorQuery),
@@ -201,12 +191,14 @@ export function ModulesTab({
     [setSelectedModules],
   );
   const projectName = selectedProject?.name;
+  const setModuleStatus = moduleFilters.setStatus;
   const rowActions = useMemo<ModuleRowActions>(
     () => ({
       canUseDb,
       installModule: (name) =>
         void createJob("install_module", { project: projectName, db: selectedDb, modules: name }),
       updateModule: (name) => void createJob("update_module", { project: projectName, db: selectedDb, modules: name }),
+      showUpdates: () => setModuleStatus("to upgrade"),
       requestDeleteCode,
       requestTranslationReset,
       requestUninstall,
@@ -223,6 +215,7 @@ export function ModulesTab({
       requestTranslationReset,
       requestUninstall,
       selectedDb,
+      setModuleStatus,
       toggleModuleFromRow,
       toggleModuleSelection,
     ],
@@ -236,15 +229,6 @@ export function ModulesTab({
   // Commits plus récents sur le serveur, cherchés à l'ouverture de la vue « Par dépôt » pour tous les
   // dépôts du projet (pas seulement ceux de la recherche) : chaque en-tête le signale.
   useRepositoryUpdateChecks(projectName, moduleRepositories, repositoryView && !loadingModules);
-  // Les en-têtes de dépôt se collent sous l'en-tête du tableau, masqué (hauteur 0) sur écran étroit.
-  // Ref de rappel : l'onglet démonte et remonte le tableau, la mesure suit chaque montage.
-  const [tableHeaderHeight, setTableHeaderHeight] = useState(0);
-  const tableHeaderRef = useCallback((element: HTMLDivElement | null) => {
-    if (!element) return;
-    const observer = new ResizeObserver(() => setTableHeaderHeight(element.offsetHeight));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
   const stickyTop = stickyHeader ? projectHeaderHeight + projectTabsHeight : 0;
   const repositoryGroups = useMemo(
     () => (repositoryView ? groupModulesByRepository(moduleFilters.filtered, moduleRepositories) : []),
@@ -271,34 +255,78 @@ export function ModulesTab({
       folding: Object.fromEntries(repositoryGroups.map((group) => [group.id, expanded])),
     });
   }
-  // Filtres et sélection des modules : identiques en affichage classique et affiné.
-  // Base, recherche, filtres et affichage tiennent sur une seule barre : la liste commence plus haut.
-  const databaseBlock = (
-    <div className="flex w-full min-w-0 items-center gap-2 sm:w-64">
-      <span className="shrink-0 text-sm font-semibold text-muted-foreground">Base</span>
-      <Select value={selectedDb} onValueChange={(db) => chooseDatabase(db)}>
-        <SelectTrigger
-          placeholder="Choisir une base"
-          aria-label="Base de travail"
-          className={cn("min-w-0 flex-1", !canUseDb && "ring-2 ring-primary/60")}
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {odooDatabases.map((db) => (
-            <SelectItem key={db} value={db}>
-              {db}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+  const moduleActions = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        size="icon"
+        variant="ghost"
+        onClick={() => void refreshModules()}
+        disabled={loadingModules}
+        aria-label="Actualiser la liste des modules"
+        title="Actualiser la liste des modules"
+      >
+        <RefreshCcw className={cn("h-4 w-4", loadingModules && "animate-spin")} />
+      </Button>
+      {/* Les imports de code sont regroupés : ils mènent tous à « ajouter des modules au projet ».
+                    Menus non modaux : le verrou de défilement de Radix détache l'en-tête et la barre latérale collés. */}
+      <DropdownMenu.Root modal={false}>
+        <DropdownMenu.Trigger>
+          {/* Une seule action pleine : la mise à jour quand des modules l'attendent, sinon l'ajout. */}
+          <Button disabled={!selectedProjectReady} variant={modulesToUpgrade.length > 0 ? "outline" : "default"}>
+            <PlusCircle className="h-4 w-4" />
+            Ajouter des modules
+            <ChevronDown className="h-4 w-4" />
+          </Button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Content align="end" className="min-w-64">
+          <DropdownMenu.Item disabled={loading} onSelect={openRepositoryImport}>
+            <CloudDownload className="h-4 w-4" />
+            Depuis un dépôt Git (SSH)
+          </DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={openZipImport}>
+            <FileArchive className="h-4 w-4" />
+            Depuis une archive ZIP
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
+      {/* Actions plus rares rangées dans « ⋯ » : « Ajouter des modules » reste la seule action principale. */}
+      <DropdownMenu.Root modal={false}>
+        <DropdownMenu.Trigger>
+          <Button
+            size="icon"
+            variant="outline"
+            aria-label="Autres actions sur les modules"
+            title="Autres actions sur les modules"
+          >
+            {checkingUpdatePrerequisites ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <MoreHorizontal className="h-4 w-4" />
+            )}
+          </Button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Content align="end" className="min-w-64">
+          <DropdownMenu.Item disabled={!selectedProjectReady || loading} onSelect={openSocleDialog}>
+            <Boxes className="h-4 w-4" />
+            Installer des applications Odoo
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            disabled={!selectedProjectReady || loading || checkingUpdatePrerequisites}
+            onSelect={() => void requestUpdateAllOdooModules()}
+          >
+            <RefreshCcw className="h-4 w-4" />
+            Mise à jour complète Odoo
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
     </div>
   );
+  // Filtres et sélection des modules : identiques en affichage classique et affiné.
   const moduleFiltersBlock = (
-    <section aria-label="Base de travail, recherche et filtres" className="space-y-2 rounded-md border bg-card p-3">
+    <section aria-label="Recherche et filtres des modules" className="space-y-2">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        {databaseBlock}
-        <div className="relative min-w-[160px] flex-1">
+        <div className="relative min-w-[240px] flex-1">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
@@ -311,7 +339,18 @@ export function ModulesTab({
             onChange={(event) => moduleFilters.setSearch(event.target.value)}
           />
         </div>
-        {/* Origine et auteur derrière un seul bouton : la barre tient sur une ligne même sur un petit écran. */}
+        <Select value={moduleFilters.origin} onValueChange={moduleFilters.setOrigin}>
+          {/* Le déclencheur maison ignore ses enfants : le libellé vient de l'option choisie. */}
+          <SelectTrigger className="w-auto shrink-0" aria-label="Filtrer par origine">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Toutes les origines</SelectItem>
+            <SelectItem value="odoo">Odoo Community</SelectItem>
+            <SelectItem value="enterprise">Odoo Enterprise</SelectItem>
+            <SelectItem value="other">Autre</SelectItem>
+          </SelectContent>
+        </Select>
         <Dialog
           open={authorDialogOpen}
           onOpenChange={(open) => {
@@ -323,41 +362,18 @@ export function ModulesTab({
             <Button
               variant="outline"
               className="shrink-0 font-normal shadow-[inset_0_0_0_1px_hsl(var(--input))]"
-              aria-label={
-                extraFilterCount
-                  ? `Filtres : ${[originLabel, selectedAuthor?.label].filter(Boolean).join(", ")}`
-                  : "Filtres par origine et par auteur"
-              }
-              title={[originLabel, selectedAuthor?.label].filter(Boolean).join(" · ") || undefined}
+              aria-label="Filtrer par auteur"
+              title={selectedAuthor?.label}
             >
               <SlidersHorizontal className="h-4 w-4" />
-              Filtres
-              {extraFilterCount > 0 && (
-                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground">
-                  {extraFilterCount}
-                </span>
-              )}
+              {selectedAuthor ? <span className="max-w-28 truncate">{selectedAuthor.label}</span> : "Auteur"}
             </Button>
           </DialogTrigger>
           <DialogContent className="max-w-lg gap-4 overflow-hidden">
             <DialogHeader>
-              <DialogTitle>Filtres</DialogTitle>
-              <DialogDescription>Choisis l’origine des modules, puis un auteur si besoin.</DialogDescription>
+              <DialogTitle>Filtrer par auteur</DialogTitle>
+              <DialogDescription>Choisis un auteur pour limiter les résultats.</DialogDescription>
             </DialogHeader>
-            <div className="space-y-1.5">
-              <span className="text-sm font-semibold">Origine</span>
-              <Select value={moduleFilters.origin} onValueChange={moduleFilters.setOrigin}>
-                <SelectTrigger placeholder="Origine" aria-label="Filtrer par origine">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Toutes les origines</SelectItem>
-                  <SelectItem value="odoo">Odoo Community</SelectItem>
-                  <SelectItem value="enterprise">Odoo Enterprise</SelectItem>
-                  <SelectItem value="other">Autre</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
             <span className="-mb-2 text-sm font-semibold">Auteur</span>
             <Input
               aria-label="Rechercher un auteur"
@@ -404,18 +420,14 @@ export function ModulesTab({
           onValueChange={(value) => moduleFilters.setView(value as ModuleView)}
           aria-label="Affichage des modules"
         >
-          {/* Icônes seules : le nom reste lu par les lecteurs d'écran et s'affiche au survol. */}
-          <SegmentedControl.Item value="list" title="Liste" aria-label="Liste">
-            <List className="h-4 w-4" aria-hidden="true" />
-          </SegmentedControl.Item>
-          <SegmentedControl.Item value="repository" title="Par dépôt" aria-label="Par dépôt">
-            <FolderGit2 className="h-4 w-4" aria-hidden="true" />
-          </SegmentedControl.Item>
+          <SegmentedControl.Item value="repository">Par dépôt</SegmentedControl.Item>
+          <SegmentedControl.Item value="list">Liste</SegmentedControl.Item>
         </SegmentedControl.Root>
+        {moduleActions}
       </div>
       {!canUseDb && (
         <p className="text-xs font-medium text-primary">
-          Choisis une base pour installer ou mettre à jour des modules.
+          Choisis la base de travail dans l’en-tête du projet pour installer ou mettre à jour des modules.
         </p>
       )}
     </section>
@@ -458,6 +470,22 @@ export function ModulesTab({
           </button>
         )}
       </div>
+      {canUseDb && (
+        <p className="text-sm text-muted-foreground">
+          Installation dans{" "}
+          <strong className="break-all font-mono text-xs font-medium text-foreground">{selectedDb}</strong>
+        </p>
+      )}
+      {modulesToUpgrade.length > 0 && (
+        <Button
+          disabled={!selectedProjectReady || !canUseDb || loading}
+          title={canUseDb ? undefined : "Choisis une base pour mettre à jour les modules"}
+          onClick={() => moduleSelectionBarProps.onUpdate(modulesToUpgrade)}
+        >
+          <RefreshCcw className="h-4 w-4" />
+          Mettre à jour {modulesToUpgrade.length} module{modulesToUpgrade.length > 1 ? "s" : ""}
+        </Button>
+      )}
       {repositoryView && repositoryGroups.length > 0 && (
         // Compteur court et boutons en icônes : la ligne reste à côté des pastilles sur un petit écran.
         <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -533,7 +561,7 @@ export function ModulesTab({
           ? "Lecture des modules du projet…"
           : modules.length
             ? "Aucun module ne correspond aux filtres actuels."
-            : "Aucun module Odoo n’a été détecté dans les dossiers addons du projet."}
+            : "Aucun module Odoo trouvé dans le dossier du projet."}
       </span>
       {!loadingModules && moduleFilters.active && (
         <Button type="button" size="sm" variant="outline" onClick={moduleFilters.reset}>
@@ -544,90 +572,8 @@ export function ModulesTab({
   );
 
   return (
-    <TabsContent value="modules">
+    <TabsContent value="modules" aria-label="Modules">
       <div className="space-y-4">
-        <RefinedSectionHeader
-          title="Modules"
-          count={moduleFilters.filtered.length}
-          description="Gère les modules du projet et leur installation dans une base."
-          actions={
-            <>
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                onClick={() => void refreshModules()}
-                disabled={loadingModules}
-                aria-label="Actualiser la liste des modules"
-                title="Actualiser la liste des modules"
-              >
-                <RefreshCcw className={cn("h-4 w-4", loadingModules && "animate-spin")} />
-              </Button>
-              {/* Les imports de code sont regroupés : ils mènent tous à « ajouter des modules au projet ».
-                    Menus non modaux : le verrou de défilement de Radix détache l'en-tête et la barre latérale collés. */}
-              {/* Action préconisée : tant que des modules attendent leur mise à jour, elle passe devant. */}
-              {modulesToUpgrade.length > 0 && (
-                <Button
-                  disabled={!selectedProjectReady || !canUseDb || loading}
-                  title={canUseDb ? undefined : "Choisis une base pour mettre à jour les modules"}
-                  onClick={() => moduleSelectionBarProps.onUpdate(modulesToUpgrade)}
-                >
-                  <RefreshCcw className="h-4 w-4" />
-                  Mettre à jour {modulesToUpgrade.length} module{modulesToUpgrade.length > 1 ? "s" : ""}
-                </Button>
-              )}
-              <DropdownMenu.Root modal={false}>
-                <DropdownMenu.Trigger>
-                  <Button disabled={!selectedProjectReady} variant={modulesToUpgrade.length > 0 ? "outline" : "default"}>
-                    <PlusCircle className="h-4 w-4" />
-                    Ajouter des modules
-                    <ChevronDown className="h-4 w-4" />
-                  </Button>
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Content align="end" className="min-w-64">
-                  <DropdownMenu.Item disabled={loading} onSelect={openRepositoryImport}>
-                    <CloudDownload className="h-4 w-4" />
-                    Depuis un dépôt Git (SSH)
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item onSelect={openZipImport}>
-                    <FileArchive className="h-4 w-4" />
-                    Depuis une archive ZIP
-                  </DropdownMenu.Item>
-                </DropdownMenu.Content>
-              </DropdownMenu.Root>
-              {/* Actions plus rares rangées dans « ⋯ » : « Ajouter des modules » reste la seule action principale. */}
-              <DropdownMenu.Root modal={false}>
-                <DropdownMenu.Trigger>
-                  <Button
-                    size="icon"
-                    variant="outline"
-                    aria-label="Autres actions sur les modules"
-                    title="Autres actions sur les modules"
-                  >
-                    {checkingUpdatePrerequisites ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <MoreHorizontal className="h-4 w-4" />
-                    )}
-                  </Button>
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Content align="end" className="min-w-64">
-                  <DropdownMenu.Item disabled={!selectedProjectReady || loading} onSelect={openSocleDialog}>
-                    <Boxes className="h-4 w-4" />
-                    Installer un socle
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item
-                    disabled={!selectedProjectReady || loading || checkingUpdatePrerequisites}
-                    onSelect={() => void requestUpdateAllOdooModules()}
-                  >
-                    <RefreshCcw className="h-4 w-4" />
-                    Mise à jour complète Odoo
-                  </DropdownMenu.Item>
-                </DropdownMenu.Content>
-              </DropdownMenu.Root>
-            </>
-          }
-        />
         {moduleFiltersBlock}
         <section aria-labelledby="modules-results-title" className="space-y-3">
           <h4 id="modules-results-title" className="sr-only">
@@ -641,20 +587,18 @@ export function ModulesTab({
               overflow-hidden qui empêcherait l'en-tête de rester collé. L'en-tête reste donc un bandeau droit :
               des coins arrondis collés en haut laisseraient voir les lignes qui défilent derrière. */}
           <RefinedPanel className="overflow-clip">
-            <div
-              ref={tableHeaderRef}
-              className="z-10 hidden border-b bg-card xl:sticky xl:block"
-              style={{ top: stickyTop }}
-            >
-              <div
-                className={cn("grid items-center gap-3 bg-muted/60 px-3 py-2", REFINED_LABEL, REFINED_MODULE_COLUMNS)}
-              >
-                <div>Module</div>
-                <div>État</div>
-                <div>Version / origine</div>
-                <div className="text-right">Actions</div>
+            {!repositoryView && (
+              <div className="z-10 hidden border-b bg-card xl:sticky xl:block" style={{ top: stickyTop }}>
+                <div
+                  className={cn("grid items-center gap-3 bg-muted/60 px-3 py-2", REFINED_LABEL, REFINED_MODULE_COLUMNS)}
+                >
+                  <div>Module</div>
+                  <div>État</div>
+                  <div>Version / origine</div>
+                  <div className="text-right">Actions</div>
+                </div>
               </div>
-            </div>
+            )}
             {repositoryView ? (
               repositoryGroups.length ? (
                 <ModuleRepositoryGroups
@@ -668,7 +612,7 @@ export function ModulesTab({
                   searchActive={searchKey !== ""}
                   selectedModules={selectedModules}
                   setSelectedModules={setSelectedModules}
-                  stickyTop={stickyTop + tableHeaderHeight}
+                  stickyTop={stickyTop}
                   workspace={overview?.workspace}
                 />
               ) : (

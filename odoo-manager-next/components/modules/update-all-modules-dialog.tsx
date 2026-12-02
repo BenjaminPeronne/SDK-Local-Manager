@@ -345,7 +345,7 @@ export function UpdateAllModulesDialog({
             </Button>
             <p className="text-xs text-red-800 dark:text-red-200">
               Cette action ne désinstalle aucun module et ne supprime aucune donnée. Le détail des exclusions
-              automatiques apparaîtra dans les logs.
+              automatiques apparaîtra dans le journal de l’action.
             </p>
           </div>
         ) : null}
@@ -354,7 +354,7 @@ export function UpdateAllModulesDialog({
             <div className="flex items-start gap-2">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <div className="grid gap-1">
-                <span className="font-medium">Filestore incomplet</span>
+                <span className="font-medium">Fichiers joints manquants</span>
                 <span>
                   {updateFilestoreStatus.missing.toLocaleString("fr-FR")} fichier(s) manquent. Leur téléchargement
                   n&apos;est pas nécessaire pour mettre à jour les modules : aucune référence ne sera supprimée, mais
@@ -368,7 +368,7 @@ export function UpdateAllModulesDialog({
                 checked={allowMissingFilestore}
                 onCheckedChange={(checked) => setAllowMissingFilestore(checked === true)}
               />
-              <span className="font-medium">Continuer sans télécharger le filestore</span>
+              <span className="font-medium">Continuer sans télécharger les fichiers joints</span>
             </label>
           </div>
         ) : null}
