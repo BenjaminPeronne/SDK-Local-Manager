@@ -13,6 +13,22 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.58.0",
+        "2026-12-02",
+        (
+            "Restaurer une base est plus simple : glisse le fichier ZIP dans la fenêtre, le nom de la base est "
+            "proposé d'après la sauvegarde, et ce qui manque encore est indiqué à côté du bouton.",
+            "Une seule action principale en orange par écran ; les suppressions ne passent en rouge plein qu'au "
+            "moment de les confirmer.",
+            "Les boutons et onglets grossissent légèrement au survol, pour voir d'un coup d'œil ce qui se clique.",
+            "Chaque fenêtre a son bouton Annuler et garde ses boutons visibles en bas, même quand elle défile.",
+            "L'onglet Activité liste les actions plus clairement, avec le résumé et la durée de chaque étape d'une "
+            "restauration.",
+            "Les sections de projets peuvent prendre une couleur, et les flèches du clavier choisissent la source "
+            "d'un nouveau projet.",
+        ),
+    ),
+    (
         "0.57.0",
         "2026-12-02",
         (
