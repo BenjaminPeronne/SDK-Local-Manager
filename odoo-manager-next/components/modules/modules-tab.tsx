@@ -256,7 +256,7 @@ export function ModulesTab({
     });
   }
   const moduleActions = (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="ml-auto flex flex-wrap items-center gap-2">
       <Button
         type="button"
         size="icon"
@@ -326,7 +326,7 @@ export function ModulesTab({
   const moduleFiltersBlock = (
     <section aria-label="Recherche et filtres des modules" className="space-y-2">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <div className="relative min-w-[240px] flex-1">
+        <div className="relative min-w-[180px] max-w-xs flex-1">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
@@ -334,7 +334,7 @@ export function ModulesTab({
           <Input
             className="pl-9"
             aria-label="Rechercher un module par nom, titre ou auteur"
-            placeholder="Rechercher un module"
+            placeholder="Rechercher…"
             value={moduleFilters.search}
             onChange={(event) => moduleFilters.setSearch(event.target.value)}
           />
