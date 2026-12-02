@@ -1,15 +1,17 @@
 "use client";
 
-import { type Dispatch, type RefObject, type SetStateAction, useEffect, useState } from "react";
+import { type Dispatch, type RefObject, type SetStateAction, useEffect, useMemo, useRef, useState } from "react";
 import { DropdownMenu } from "@radix-ui/themes";
 import {
   Activity,
   AlertTriangle,
   CheckCircle2,
   Clock3,
+  ChevronRight,
   Copy,
   Loader2,
   Logs,
+  MoreHorizontal,
   Square,
   Terminal,
   Trash2,
@@ -24,11 +26,64 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { TabsContent } from "@/components/ui/tabs";
-import { REFINED_FOCUS_RING, RefinedPanel, RefinedSectionHeader } from "@/components/common/refined-layout";
+import { REFINED_FOCUS_RING, RefinedPanel } from "@/components/common/refined-layout";
 import { JobCancelState, JobProgressPanel, JobStopButton } from "@/components/jobs/job-controls";
 import { JobOutputPre, OdooLogsModeBar } from "@/components/jobs/job-output";
 
 const LOG_DESCRIPTION_MAX_LENGTH = 240;
+
+function actionDate(value: string) {
+  return new Date(value.replace(" ", "T"));
+}
+
+function actionTime(value: string) {
+  const date = actionDate(value);
+  if (!Number.isFinite(date.getTime())) return value;
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const day = date.toDateString();
+  const label =
+    day === today.toDateString()
+      ? "Aujourd’hui"
+      : day === yesterday.toDateString()
+        ? "Hier"
+        : date.toLocaleDateString("fr-FR", {
+            day: "numeric",
+            month: "short",
+            year: date.getFullYear() === today.getFullYear() ? undefined : "numeric",
+          });
+  return `${label} · ${date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
+function elapsedTime(seconds: number) {
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  return minutes ? `${minutes} min ${String(remainder).padStart(2, "0")} s` : `${remainder} s`;
+}
+
+function restoreTimings(output: string) {
+  const timings = new Map(
+    Array.from(
+      output.matchAll(/Mesure - ([^:\n]+) : (\d+(?:\.\d+)?) s\b/g),
+      ([, label, seconds]) => [label, Number(seconds)] as const,
+    ),
+  );
+  const data = timings.get("chargement SQL avant index");
+  const indexes = timings.get("index et contraintes");
+  const sql =
+    timings.get("chargement SQL et index") ??
+    (data !== undefined && indexes !== undefined ? data + indexes : undefined);
+  return [
+    {
+      label: "Vérification de la sauvegarde",
+      seconds: timings.get("validation de l’archive") ?? timings.get("validation de l'archive"),
+    },
+    { label: "Chargement de la base et des index", seconds: sql },
+    { label: "Copie des fichiers joints", seconds: timings.get("copie du filestore") },
+    { label: "Neutralisation et contrôles", seconds: timings.get("neutralisation et contrôles") },
+  ].filter((step): step is { label: string; seconds: number } => step.seconds !== undefined);
+}
 
 type ActivityTabProps = {
   createJob: (action: string, payload?: Record<string, unknown>) => Promise<Job | null>;
@@ -77,6 +132,7 @@ export function ActivityTab({
   setSelectedJobId,
   stopLiveLogStream,
 }: ActivityTabProps) {
+  const reportRef = useRef<HTMLDivElement>(null);
   const [expandedOutputId, setExpandedOutputId] = useState<number | null>(null);
   const [errorsOnly, setErrorsOnly] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
@@ -107,7 +163,7 @@ export function ActivityTab({
       const top = grid.getBoundingClientRect().top;
       const available = Math.floor(window.innerHeight - top - 32);
       // Si l'espace manque totalement (clavier, zoom ou nombreux bandeaux), laisser la page défiler.
-      const next = available >= 320 ? available : null;
+      const next = window.innerWidth >= 1024 && available >= 320 ? available : null;
       setAvailableHeight((current) => (current === next ? current : next));
     };
     const observer = new ResizeObserver(update);
@@ -121,12 +177,14 @@ export function ActivityTab({
       window.removeEventListener("scroll", update, true);
     };
   }, [activityElement]);
-  async function copyOutput() {
+  async function copyOutput(report = false) {
     try {
-      await navigator.clipboard.writeText(outputContent);
-      pushToast("success", "Sortie copiée.");
+      await navigator.clipboard.writeText(
+        report && reportRef.current ? `${outputTitle}\n\n${reportRef.current.innerText}` : outputContent,
+      );
+      pushToast("success", report ? "Rapport copié." : "Journal copié.");
     } catch {
-      pushToast("error", "Impossible de copier la sortie.");
+      pushToast("error", report ? "Impossible de copier le rapport." : "Impossible de copier le journal.");
     }
   }
   async function showDiagnostics() {
@@ -199,6 +257,19 @@ export function ActivityTab({
   const errorJobs = projectJobs.filter((job) => job.status === "error");
   const showErrorsOnly = errorsOnly && errorJobs.length > 0;
   const displayedJobs = showErrorsOnly ? errorJobs : projectJobs;
+  const restoreResult = finishedJobSummary?.result?.kind === "database_restore" ? finishedJobSummary.result : null;
+  const completedRestore = restoreResult !== null && finishedJobSummary?.status === "done";
+  const timings = useMemo(
+    () => (completedRestore ? restoreTimings(outputContent) : []),
+    [completedRestore, outputContent],
+  );
+  const duration = finishedJobSummary?.finished_at
+    ? Math.round(
+        (actionDate(finishedJobSummary.finished_at).getTime() - actionDate(finishedJobSummary.started_at).getTime()) /
+          1000,
+      )
+    : NaN;
+  const stretchOutput = availableHeight !== null && !rawOutputHidden && !outputEmpty;
 
   return (
     <TabsContent value="logs" className="space-y-3">
@@ -206,7 +277,8 @@ export function ActivityTab({
         <div role="group" aria-label="Filtrer l’activité" className="flex flex-wrap gap-2">
           <Button
             size="sm"
-            variant={showErrorsOnly ? "outline" : "default"}
+            variant="outline"
+            className={cn("min-h-8 rounded-full px-3 py-1", !showErrorsOnly && "!bg-foreground !text-background")}
             aria-pressed={!showErrorsOnly}
             onClick={() => setErrorsOnly(false)}
           >
@@ -214,7 +286,8 @@ export function ActivityTab({
           </Button>
           <Button
             size="sm"
-            variant={showErrorsOnly ? "default" : "outline"}
+            variant="outline"
+            className={cn("min-h-8 rounded-full px-3 py-1", showErrorsOnly && "!bg-foreground !text-background")}
             aria-pressed={showErrorsOnly}
             disabled={errorJobs.length === 0}
             onClick={() => {
@@ -237,51 +310,45 @@ export function ActivityTab({
             <Activity className="h-4 w-4" />
             Diagnostic du projet
           </Button>
+          <DropdownMenu.Root modal={false}>
+            <DropdownMenu.Trigger>
+              <Button variant="outline" size="icon" className="h-9 w-9" aria-label="Autres actions de l’activité">
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content align="end">
+              <DropdownMenu.Item onSelect={() => setTerminalOpen((value) => !value)}>
+                <Terminal className="h-4 w-4" />
+                {terminalOpen ? "Masquer la commande Odoo" : "Commande Odoo"}
+              </DropdownMenu.Item>
+              {finishedJobIds.length > 0 && selectedProject && (
+                <>
+                  <DropdownMenu.Separator />
+                  <DropdownMenu.Item
+                    disabled={!finishedJobSummary}
+                    onSelect={() => finishedJobSummary && confirmHistoryDeletion([finishedJobSummary.id])}
+                  >
+                    <Trash2 className="h-4 w-4" /> Effacer l’action sélectionnée
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item onSelect={() => confirmHistoryDeletion(finishedJobIds)}>
+                    <Trash2 className="h-4 w-4" /> Effacer toutes les actions terminées
+                  </DropdownMenu.Item>
+                </>
+              )}
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
         </div>
       </div>
       <div
         ref={setActivityElement}
-        className={cn(
-          "grid min-w-0 gap-4 xl:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]",
-          availableHeight !== null && "grid-rows-[minmax(0,9rem)_minmax(0,1fr)] xl:grid-rows-1",
-        )}
-        style={availableHeight === null ? undefined : { height: availableHeight }}
+        className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(240px,1fr)_minmax(0,2fr)] xl:grid-cols-[minmax(260px,360px)_minmax(0,1.9fr)]"
       >
-        <div className={cn("min-w-0 space-y-3", availableHeight !== null && "flex min-h-0 flex-col")}>
-          <RefinedSectionHeader
-            title="Activité du projet"
-            count={projectJobs.length}
-            actions={
-              finishedJobIds.length && selectedProject ? (
-                <DropdownMenu.Root modal={false}>
-                  <DropdownMenu.Trigger>
-                    <Button variant="outline" size="sm">
-                      <Trash2 className="h-4 w-4" />
-                      Effacer…
-                    </Button>
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Content align="end">
-                    <DropdownMenu.Item
-                      disabled={!finishedJobSummary}
-                      onSelect={() => finishedJobSummary && confirmHistoryDeletion([finishedJobSummary.id])}
-                    >
-                      Effacer l’action sélectionnée
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item onSelect={() => confirmHistoryDeletion(finishedJobIds)}>
-                      Effacer toutes les actions terminées
-                    </DropdownMenu.Item>
-                  </DropdownMenu.Content>
-                </DropdownMenu.Root>
-              ) : undefined
-            }
-          />
+        <div className="min-w-0">
           {projectJobs.length ? (
             <ol
               aria-label="Actions du projet"
-              className={cn(
-                "max-h-[min(62vh,680px)] min-w-0 divide-y overflow-y-auto rounded-md border bg-card",
-                availableHeight !== null && "min-h-0 max-h-none flex-1",
-              )}
+              style={availableHeight === null ? undefined : { maxHeight: availableHeight }}
+              className={cn("max-h-[min(56vh,680px)] min-w-0 divide-y overflow-y-auto rounded-[14px] border bg-card")}
             >
               {displayedJobs.map((job) => {
                 const jobSelected = !scopedExternalLogView && selectedJob?.id === job.id;
@@ -300,8 +367,8 @@ export function ActivityTab({
                     <button
                       type="button"
                       className={cn(
-                        "flex min-h-10 w-full min-w-0 items-center gap-2 px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                        jobSelected ? "bg-selected" : "hover:bg-hover",
+                        "flex min-h-12 w-full min-w-0 items-start gap-2.5 px-3.5 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                        jobSelected ? "bg-selected shadow-[inset_3px_0_0_hsl(var(--primary))]" : "hover:bg-hover",
                       )}
                       aria-pressed={jobSelected}
                       title={job.title}
@@ -314,21 +381,25 @@ export function ActivityTab({
                         role="img"
                         aria-label={statusLabel(job.status)}
                         title={statusLabel(job.status)}
-                        className="shrink-0"
+                        className={cn(
+                          "mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full",
+                          job.status === "done"
+                            ? "bg-emerald-700 text-white"
+                            : job.status === "error"
+                              ? "bg-destructive text-destructive-foreground"
+                              : "bg-muted text-muted-foreground",
+                        )}
                       >
                         <Icon
                           aria-hidden="true"
-                          className={cn(
-                            "h-4 w-4 text-muted-foreground",
-                            job.status === "done" && "text-emerald-600 dark:text-emerald-400",
-                            job.status === "error" && "text-destructive",
-                            job.status === "running" && "motion-safe:animate-spin text-primary",
-                          )}
+                          className={cn("h-3 w-3", job.status === "running" && "motion-safe:animate-spin text-primary")}
                         />
                       </span>
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{job.title}</span>
-                      <span className="max-w-[40%] truncate text-xs tabular-nums text-muted-foreground">
-                        {job.started_at}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-bold">{job.title}</span>
+                        <span className="block text-xs tabular-nums text-muted-foreground">
+                          {actionTime(job.started_at)}
+                        </span>
                       </span>
                     </button>
                   </li>
@@ -346,15 +417,18 @@ export function ActivityTab({
           )}
         </div>
 
-        <RefinedPanel className={cn(availableHeight !== null && "flex min-h-0 flex-col")}>
+        <RefinedPanel
+          className={cn("rounded-[14px]", stretchOutput && "flex min-h-0 flex-col")}
+          style={stretchOutput ? { height: availableHeight ?? undefined } : undefined}
+        >
           <div
             className={cn(
-              "flex flex-wrap items-start justify-between gap-3 border-b p-4",
-              availableHeight !== null && "max-h-[35%] shrink-0 overflow-y-auto",
+              "flex flex-wrap items-start justify-between gap-3 px-5 pt-5 sm:px-6 sm:pt-6",
+              stretchOutput && "max-h-[35%] shrink-0 overflow-y-auto",
             )}
           >
             <div className="min-w-[min(100%,18rem)] flex-1">
-              <h3 className="break-words text-sm font-semibold">{displayedOutputTitle}</h3>
+              <h3 className="break-words text-xl font-extrabold leading-tight">{displayedOutputTitle}</h3>
               {outputTitleIsLong && (
                 <button
                   type="button"
@@ -369,20 +443,12 @@ export function ActivityTab({
                 </button>
               )}
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                aria-expanded={terminalOpen}
-                onClick={() => setTerminalOpen((value) => !value)}
-              >
-                <Terminal className="h-4 w-4" /> Commande Odoo
-              </Button>
-              <Button variant="outline" size="sm" onClick={copyOutput}>
+            {!outputEmpty && (
+              <Button variant="outline" size="sm" onClick={() => void copyOutput(Boolean(finishedJobSummary))}>
                 <Copy className="h-4 w-4" />
-                Copier
+                {finishedJobSummary ? "Copier le rapport" : "Copier le journal"}
               </Button>
-            </div>
+            )}
           </div>
           {terminalOpen && (
             <form
@@ -420,8 +486,8 @@ export function ActivityTab({
               )}
             </form>
           )}
-          <div className={cn("min-w-0 p-4", availableHeight !== null && "flex min-h-0 flex-1 flex-col")}>
-            <div className={cn(availableHeight !== null && "min-h-0 max-h-[50%] shrink-0 overflow-y-auto")}>
+          <div className={cn("min-w-0 space-y-3 p-5 sm:px-6 sm:pb-6", stretchOutput && "flex min-h-0 flex-1 flex-col")}>
+            <div className={cn(stretchOutput && "min-h-0 max-h-[55%] shrink-0 overflow-y-auto")}>
               {!scopedExternalLogView && selectedJob && <JobCancelState job={selectedJob} action={selectedJobStop} />}
               {!scopedExternalLogView && selectedJob && isJobActive(selectedJob) && (
                 <>
@@ -436,76 +502,103 @@ export function ActivityTab({
                 </>
               )}
               {finishedJobSummary && (
-                <div
-                  className={cn(
-                    "mb-3 rounded-md border p-4",
-                    finishedJobSummary.status === "error"
-                      ? "border-destructive/30 bg-destructive/[0.08]"
-                      : finishedJobSummary.status === "cancelled"
-                        ? "border-amber-500/30 bg-amber-500/[0.08]"
-                        : "border-emerald-500/25 bg-emerald-500/[0.08]",
-                  )}
-                >
-                  <div className="flex items-center gap-2 text-sm font-semibold">
-                    {finishedJobSummary.status === "error" ? (
-                      <AlertTriangle className="h-4 w-4 shrink-0 text-destructive" />
-                    ) : finishedJobSummary.status === "cancelled" ? (
-                      <Square className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                    ) : (
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-                    )}
-                    {finishedJobSummary.status === "error"
-                      ? "Opération en erreur"
-                      : finishedJobSummary.status === "cancelled"
-                        ? "Opération arrêtée"
-                        : "Opération réussie"}
-                  </div>
-                  <p className="mt-1 break-words text-sm text-muted-foreground">
-                    {finishedJobSummary.error_message || (
-                      <>
-                        Terminée le{" "}
-                        <span className="tabular-nums">
-                          {finishedJobSummary.finished_at || finishedJobSummary.started_at}
-                        </span>
-                        .
-                      </>
-                    )}
-                  </p>
-                  {finishedJobSummary.result?.kind === "database_restore" && (
-                    <div className="mt-2 space-y-1 text-sm">
-                      <p>
-                        {finishedJobSummary.result.neutralization === "verified" &&
-                          "Neutralisation exécutée et contrôlée. Vérifie les connexions propres à tes modules avant les essais."}
-                        {finishedJobSummary.result.neutralization === "partial" &&
-                          "Neutralisation partielle : les autres connexions externes peuvent rester actives. Vérifie-les avant les essais."}
-                        {finishedJobSummary.result.neutralization === "unknown" &&
-                          "Neutralisation exécutée et contrôlée, mais son mode n’a pas pu être identifié : vérifie les connexions externes avant les essais."}
-                        {finishedJobSummary.result.neutralization === "disabled" &&
-                          "Neutralisation désactivée : vérifie les connexions et automatisations avant d’utiliser la base."}
-                        {finishedJobSummary.result.neutralization === "failed" &&
-                          "La base est restaurée, mais la neutralisation a échoué. Corrige la cause et relance Neutraliser depuis les actions de la base."}
+                <>
+                  <div ref={reportRef} className="space-y-4">
+                    <div
+                      className={cn(
+                        "rounded-xl border p-4",
+                        finishedJobSummary.status === "error"
+                          ? "border-destructive/30 bg-destructive/[0.08]"
+                          : finishedJobSummary.status === "cancelled"
+                            ? "border-amber-500/30 bg-amber-500/[0.08]"
+                            : "border-emerald-500/25 bg-emerald-500/[0.08]",
+                      )}
+                    >
+                      <div className="flex items-center gap-2 text-sm font-semibold">
+                        {finishedJobSummary.status === "error" ? (
+                          <AlertTriangle className="h-4 w-4 shrink-0 text-destructive" />
+                        ) : finishedJobSummary.status === "cancelled" ? (
+                          <Square className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                        ) : (
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                        )}
+                        {finishedJobSummary.status === "error"
+                          ? "Opération en erreur"
+                          : finishedJobSummary.status === "cancelled"
+                            ? "Opération arrêtée"
+                            : `${restoreResult ? "Restauration réussie" : "Opération réussie"}${Number.isFinite(duration) && duration >= 0 ? ` en ${elapsedTime(duration)}` : ""}`}
+                      </div>
+                      <p className="mt-1 break-words text-sm text-muted-foreground">
+                        {finishedJobSummary.error_message || (
+                          <>
+                            Terminée le{" "}
+                            <span className="tabular-nums">
+                              {finishedJobSummary.finished_at || finishedJobSummary.started_at}
+                            </span>
+                            .
+                          </>
+                        )}
                       </p>
-                      {finishedJobSummary.result.restart === "failed" && (
-                        <p>
-                          Le redémarrage ou l’accès à Odoo a échoué. Consulte le journal, puis redémarre le projet après
-                          avoir corrigé la cause.
-                        </p>
+                      {restoreResult && (
+                        <div className="mt-2 space-y-1 text-sm">
+                          <p>
+                            {restoreResult.neutralization === "verified" &&
+                              `La base ${restoreResult.database || "restaurée"} est prête et neutralisée. Vérifie les connexions propres à tes modules avant les essais.`}
+                            {restoreResult.neutralization === "partial" &&
+                              "Neutralisation partielle : les autres connexions externes peuvent rester actives. Vérifie-les avant les essais."}
+                            {restoreResult.neutralization === "unknown" &&
+                              "Neutralisation exécutée et contrôlée, mais son mode n’a pas pu être identifié : vérifie les connexions externes avant les essais."}
+                            {restoreResult.neutralization === "disabled" &&
+                              "Neutralisation désactivée : vérifie les connexions et automatisations avant d’utiliser la base."}
+                            {restoreResult.neutralization === "failed" &&
+                              "La base est restaurée, mais la neutralisation a échoué. Corrige la cause et relance Neutraliser depuis les actions de la base."}
+                          </p>
+                          {restoreResult.restart === "failed" && (
+                            <p>
+                              Le redémarrage ou l’accès à Odoo a échoué. Consulte le journal, puis redémarre le projet
+                              après avoir corrigé la cause.
+                            </p>
+                          )}
+                        </div>
                       )}
                     </div>
-                  )}
-                  <Button
-                    className="mt-3"
-                    variant="outline"
-                    size="sm"
-                    aria-expanded={rawOutputVisible}
-                    onClick={() => {
-                      setExpandedOutputId(rawOutputVisible ? null : finishedJobSummary.id);
-                      if (!rawOutputVisible) enableLogAutoFollow();
-                    }}
-                  >
-                    {rawOutputVisible ? "Masquer la sortie technique" : "Afficher la sortie technique"}
-                  </Button>
-                </div>
+                    {timings.length > 0 && (
+                      <ol aria-label="Étapes mesurées de la restauration" className="space-y-2 text-sm">
+                        {timings.map(({ label, seconds }) => (
+                          <li key={label} className="flex items-center gap-2.5">
+                            <CheckCircle2
+                              className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                              aria-hidden="true"
+                            />
+                            <span className="flex-1">{label}</span>
+                            <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+                              {elapsedTime(Math.round(seconds))}
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </div>
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      aria-expanded={rawOutputVisible}
+                      onClick={() => {
+                        setExpandedOutputId(rawOutputVisible ? null : finishedJobSummary.id);
+                        if (!rawOutputVisible) enableLogAutoFollow();
+                      }}
+                    >
+                      <ChevronRight className={cn("h-4 w-4", rawOutputVisible && "rotate-90")} aria-hidden="true" />
+                      {rawOutputVisible ? "Masquer la sortie technique" : "Afficher la sortie technique"}
+                    </Button>
+                    {rawOutputVisible && (
+                      <Button variant="ghost" size="sm" onClick={() => void copyOutput()}>
+                        Copier le journal
+                      </Button>
+                    )}
+                  </div>
+                </>
               )}
               <OdooLogsModeBar
                 view={scopedExternalLogView}
@@ -519,7 +612,7 @@ export function ActivityTab({
               content={outputContent}
               hidden={rawOutputHidden || outputEmpty}
               onScroll={onLogOutputScroll}
-              fillAvailable={availableHeight !== null}
+              fillAvailable={stretchOutput}
             />
           </div>
         </RefinedPanel>
