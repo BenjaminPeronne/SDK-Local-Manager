@@ -2356,6 +2356,63 @@ class ProjectService:
         )
         return code == 0 and re.match(ODOO_SERVER_PROCESS_PATTERN, command.strip()) is not None
 
+    def recover_odoo_container_name(self, project, service, log=None):
+        """Retrouve le remplaçant qu'une recréation Compose a laissé sous son nom temporaire."""
+        container = f"odoo-{project}"
+        if self.container_status(container) != "absent":
+            return None
+
+        path = self.project_path(project)
+        execution_path = self.command_path(self.docker(), path)
+        name_pattern = rf"/[0-9a-f]{{12}}_{re.escape(container)}"
+        details_format = (
+            '{{.Name}}\t{{.State.Status}}\t{{index .Config.Labels "com.docker.compose.service"}}'
+            '\t{{index .Config.Labels "com.docker.compose.project.working_dir"}}'
+        )
+        candidates = []
+        for container_id in self.compose_container_ids(path):
+            code, details = self.capture(self.docker("inspect", "-f", details_format, container_id), timeout=5)
+            name, *labels = details.rstrip("\n").split("\t")
+            if code or len(labels) != 3 or not re.fullmatch(name_pattern, name):
+                continue
+            state, compose_service, working_dir = labels
+            if compose_service == service and same_directory(working_dir, path, execution_path):
+                candidates.append((container_id, name.lstrip("/"), state))
+
+        if len(candidates) != 1 or candidates[0][2] not in {"created", "running"}:
+            return None
+        container_id, name, state = candidates[0]
+        if self.stream(self.docker("rename", container_id, container), log=log) != 0:
+            return None
+        self.log(log, f"Conteneur Odoo récupéré après une recréation interrompue : {name} → {container}.")
+        return state
+
+    def recreate_odoo_container(self, project, service, log=None):
+        removal_in_progress = False
+
+        def capture(line):
+            nonlocal removal_in_progress
+            if re.search(r"removal of container [0-9a-f]+ is already in progress", str(line)):
+                removal_in_progress = True
+            self.log(log, line)
+
+        code = self.stream(
+            self.docker("compose", "up", "-d", "--no-deps", service),
+            cwd=self.project_path(project),
+            log=capture,
+        )
+        if code != 0 and removal_in_progress:
+            self.log(log, "Docker termine la suppression de l'ancien conteneur Odoo. Recherche de son remplaçant...")
+            for attempt in range(4):
+                if attempt:
+                    jobs.sleep(2)
+                recovered_state = self.recover_odoo_container_name(project, service, log=log)
+                if recovered_state == "created":
+                    return self.stream(self.docker("start", f"odoo-{project}"), log=log)
+                if recovered_state == "running":
+                    return 0
+        return code
+
     def detach_odoo_from_container_command(self, project, log=None):
         """Retire du compose le `command:` qui lance Odoo et recrée le conteneur Odoo sans lui.
 
@@ -2382,16 +2439,14 @@ class ProjectService:
         )
         self.log(log, f"Sauvegarde: {backup}")
         self.log(log, "Recréation du conteneur Odoo (bases, filestores et code conservés)...")
-        code = self.stream(
-            self.docker("compose", "up", "-d", "--no-deps", service), cwd=self.project_path(project), log=log
-        )
+        code = self.recreate_odoo_container(project, service, log=log)
         if code != 0:
             # Le conteneur d'origine tourne toujours : le compose doit continuer de le décrire.
             compose.write_text(content, encoding="utf-8")
             raise RuntimeError("Impossible de recréer le conteneur Odoo du projet.")
         return True
 
-    def align_websocket_route(self, project, log=None):
+    def align_websocket_route(self, project, log=None, *, recreate=True):
         """Fait viser à la route Traefik de /websocket le port où Odoo sert vraiment le websocket.
 
         Le modèle de projet l'envoie au port gevent (8072), qu'Odoo n'ouvre qu'avec des workers.
@@ -2435,6 +2490,8 @@ class ProjectService:
                 f"Websocket d'Odoo : la route Traefik visait le port {port} ; elle vise désormais le port {expected} "
                 f"({reason}). Sauvegarde: {backup}",
             )
+        if not recreate:
+            return False
         container = f"odoo-{project}"
         label = f"traefik.http.services.{traefik_service}.loadbalancer.server.port"
         code, current = self.capture(
@@ -2447,11 +2504,7 @@ class ProjectService:
             log,
             "Recréation du conteneur Odoo pour appliquer la route du websocket (bases, filestores et code conservés)...",
         )
-        code = self.stream(
-            self.docker("compose", "up", "-d", "--no-deps", compose_service or container),
-            cwd=self.project_path(project),
-            log=log,
-        )
+        code = self.recreate_odoo_container(project, compose_service or container, log=log)
         if code != 0:
             raise RuntimeError("Impossible de recréer le conteneur Odoo du projet pour corriger la route du websocket.")
         return True
@@ -4375,9 +4428,12 @@ print("ODOO_MANAGER_NEUTRALIZATION_DONE")
         compose = self.compose_file(project)
         if not compose:
             raise RuntimeError(f"Projet introuvable ou sans fichier compose: {project}")
+        container = f"odoo-{project}"
+        self.recover_odoo_container_name(project, container, log=log)
         self.register_start_revert(project, path, log=log)
         self.fix_macos_localtime_mount(compose, log=log)
         self.fix_postgres_healthcheck_start_period(compose, log=log)
+        self.align_websocket_route(project, log=log, recreate=False)
         self.start_traefik(log=log)
         self.log(log, f"Démarrage du projet {project}...")
         try:
@@ -4389,7 +4445,7 @@ print("ODOO_MANAGER_NEUTRALIZATION_DONE")
                 raise
             self.log(log, "Nouvel essai de démarrage après le nettoyage...")
             self.compose_up_project(project, path, log=log)
-        container = f"odoo-{project}"
+        self.recover_odoo_container_name(project, container, log=log)
         self.detach_odoo_from_container_command(project, log=log)
         self.align_websocket_route(project, log=log)
         self.wait_for_container(container, log=log)

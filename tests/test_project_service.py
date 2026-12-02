@@ -855,6 +855,62 @@ class ProjectServiceTests(unittest.TestCase):
                 self.assertFalse(self.runner.streams)
                 self.assertFalse(list(self.project_path.glob("compose.yml.websocket.bak.*")))
 
+    def test_start_aligns_websocket_route_before_compose_creates_the_container(self):
+        compose = self.project_path / "compose.yml"
+        compose.write_text(WEBSOCKET_COMPOSE, encoding="utf-8")
+        stream = self.runner.stream
+
+        def check_compose(command, cwd=None, log=None):
+            if command[-4:] == ["compose", "up", "-d", "--no-recreate"]:
+                self.assertIn("odoo-DEMO-ws.loadbalancer.server.port=8069", compose.read_text(encoding="utf-8"))
+                self.runner.statuses["odoo-DEMO"] = "running"
+            return stream(command, cwd=cwd, log=log)
+
+        self.runner.stream = check_compose
+        self.runner.statuses["postgresql-DEMO"] = "running"
+        self.label_capture("8069")
+
+        self.service.start_project("DEMO", log=lambda _line: None)
+
+        self.assertFalse(
+            has_command_tail([command for command, _cwd in self.runner.streams], ["up", "-d", "--no-deps", "odoo-DEMO"])
+        )
+
+    def test_websocket_recreation_recovers_the_replacement_after_docker_removal(self):
+        (self.project_path / "compose.yml").write_text(WEBSOCKET_COMPOSE, encoding="utf-8")
+        self.label_capture("8072")
+        self.runner.compose_container_ids = ["replacement"]
+        self.runner.compose_up_output = ["Error response from daemon: removal of container abcd is already in progress"]
+        self.runner.stream_codes = [1, 0, 0]
+        capture = self.runner.capture
+        canonical_status = iter([(0, "removing"), (1, "")])
+
+        def inspect_replacement(command, cwd=None, timeout=10):
+            if command[-2:] == ["{{.State.Status}}", "odoo-DEMO"]:
+                return next(canonical_status)
+            if command[-1] == "replacement" and ".Name" in command[-2]:
+                return 0, f"/0123456789ab_odoo-DEMO\tcreated\todoo-DEMO\t{self.project_path}\n"
+            return capture(command, cwd=cwd, timeout=timeout)
+
+        self.runner.capture = inspect_replacement
+        with patch("odoo_manager_core.project_service.jobs.sleep") as sleep:
+            self.assertTrue(self.service.align_websocket_route("DEMO"))
+
+        sleep.assert_called_once_with(2)
+        self.assertEqual(
+            [["rename", "replacement", "odoo-DEMO"], ["start", "odoo-DEMO"]],
+            [command[1:] for command, _cwd in self.runner.streams[-2:]],
+        )
+
+    def test_container_recovery_ignores_a_replacement_from_another_directory(self):
+        self.runner.compose_container_ids = ["other"]
+        self.runner.container_working_dirs["other"] = (
+            f"/0123456789ab_odoo-DEMO\trunning\todoo-DEMO\t{self.root / 'other'}"
+        )
+
+        self.assertFalse(self.service.recover_odoo_container_name("DEMO", "odoo-DEMO"))
+        self.assertFalse(self.runner.streams)
+
     def test_container_still_on_the_old_port_is_recreated_after_an_earlier_compose_fix(self):
         # Le compose corrigé lors d'un démarrage interrompu : le conteneur garde son ancienne étiquette.
         (self.project_path / "compose.yml").write_text(
