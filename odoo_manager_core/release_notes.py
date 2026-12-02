@@ -13,6 +13,22 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.57.0",
+        "2026-12-02",
+        (
+            "Les Paramètres s'ouvrent en page pleine et chaque réglage s'enregistre dès qu'il est modifié, "
+            "sans bouton Enregistrer ; le thème clair, sombre ou du système se choisit dans Général.",
+            "L'onglet Modules est plus lisible : une seule barre de recherche et de filtres, le bouton Mettre à jour "
+            "seulement pour les modules qui l'attendent, et les dépôts rangés par défaut.",
+            "La base de travail se choisit directement dans l'en-tête du projet, et les onglets ne se chevauchent "
+            "plus sur les fenêtres étroites.",
+            "L'écran d'accueil reste lisible à toutes les largeurs, et les projets peuvent être créés en une seule "
+            "étape (option dans Apparence).",
+            "Une restauration interrompue attend la fin de la remise en ordre du serveur des bases avant d'effacer "
+            "la base incomplète.",
+        ),
+    ),
+    (
         "0.56.2",
         "2026-11-30",
         (
