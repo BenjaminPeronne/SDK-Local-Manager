@@ -443,9 +443,7 @@ export function DatabasesTab({
                         </Button>
                       </DropdownMenu.Trigger>
                       <DropdownMenu.Content align="end" className="w-[min(22rem,calc(100vw-2rem))]">
-                        <DropdownMenu.Label className="truncate" title={db}>
-                          Actions sur {db}
-                        </DropdownMenu.Label>
+                        <DropdownMenu.Label>Actions sur {db}</DropdownMenu.Label>
                         <DropdownMenu.Item onSelect={() => setMobileDb(db)}>
                           <Smartphone className="h-4 w-4" />
                           Ouvrir sur un téléphone
@@ -453,7 +451,7 @@ export function DatabasesTab({
                         <DropdownMenu.Separator />
                         <DropdownMenu.Label>Entretenir la base</DropdownMenu.Label>
                         <DropdownMenu.Item
-                          className="h-auto items-start py-2"
+                          className="items-start py-2"
                           onSelect={() => runDatabaseAction(db, "regenerate_assets")}
                         >
                           <Paintbrush className="mt-0.5 h-4 w-4 shrink-0" />
@@ -475,7 +473,7 @@ export function DatabasesTab({
                         <DropdownMenu.Separator />
                         <DropdownMenu.Label>Sécuriser et préparer</DropdownMenu.Label>
                         <DropdownMenu.Item
-                          className="h-auto items-start py-2"
+                          className="items-start py-2"
                           onSelect={() => runDatabaseAction(db, "neutralize")}
                         >
                           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />

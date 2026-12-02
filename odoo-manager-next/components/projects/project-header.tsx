@@ -349,7 +349,6 @@ export function ProjectHeader({
               En mode développeur
             </DropdownMenu.Item>
             <DropdownMenu.Item
-              className="h-auto whitespace-normal py-2"
               disabled={!selectedProjectOnline || openingOdoo || Boolean(selectedProjectLifecycleJob)}
               onSelect={() => requestOpenOdoo("assets")}
             >
@@ -363,7 +362,7 @@ export function ProjectHeader({
             <DropdownMenu.Separator />
             <DropdownMenu.Label>E-mails de test</DropdownMenu.Label>
             {mailpit?.running ? (
-              <DropdownMenu.Item className="h-auto whitespace-normal py-2" onSelect={requestOpenMailpit}>
+              <DropdownMenu.Item onSelect={requestOpenMailpit}>
                 <Mail className="h-4 w-4" />
                 Voir les e-mails envoyés par les bases de test
               </DropdownMenu.Item>
@@ -379,9 +378,7 @@ export function ProjectHeader({
             <DropdownMenu.Label>Mode hors ligne</DropdownMenu.Label>
             {offlineTestHere ? (
               <>
-                <DropdownMenu.Label className="h-auto break-all font-mono text-xs select-text">
-                  {offlineTest?.url}
-                </DropdownMenu.Label>
+                <DropdownMenu.Label className="font-mono text-xs select-text">{offlineTest?.url}</DropdownMenu.Label>
                 {offlineTest?.online ? (
                   <>
                     <DropdownMenu.Item onSelect={() => void requestOpenOfflineTest()}>
