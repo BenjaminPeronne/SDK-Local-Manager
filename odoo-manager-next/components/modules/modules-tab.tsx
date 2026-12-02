@@ -131,6 +131,14 @@ export function ModulesTab({
   stickyHeader,
 }: ModulesTabProps) {
   const [showScrollTop, setShowScrollTop] = useState(false);
+  // Texte d'aide raccourci quand la recherche se rétrécit pour garder les boutons sur la ligne.
+  const [narrowSearch, setNarrowSearch] = useState(false);
+  const searchBoxRef = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return;
+    const observer = new ResizeObserver(() => setNarrowSearch(element.offsetWidth < 210));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   function scrollToTop() {
     const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
     (scrollRoot || window).scrollTo({ top: 0, behavior });
@@ -256,7 +264,7 @@ export function ModulesTab({
     });
   }
   const moduleActions = (
-    <div className="ml-auto flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Button
         type="button"
         size="icon"
@@ -326,7 +334,7 @@ export function ModulesTab({
   const moduleFiltersBlock = (
     <section aria-label="Recherche et filtres des modules" className="space-y-2">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <div className="relative min-w-[180px] max-w-xs flex-1">
+        <div ref={searchBoxRef} className="relative min-w-[150px] flex-1">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
@@ -334,7 +342,7 @@ export function ModulesTab({
           <Input
             className="pl-9"
             aria-label="Rechercher un module par nom, titre ou auteur"
-            placeholder="Rechercher…"
+            placeholder={narrowSearch ? "Rechercher…" : "Rechercher un module"}
             value={moduleFilters.search}
             onChange={(event) => moduleFilters.setSearch(event.target.value)}
           />
