@@ -114,14 +114,14 @@ export function RestoreDatabaseDialog({
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>Restaurer une sauvegarde Odoo</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="[overflow-wrap:anywhere]">
             {project
               ? `Projet cible : ${project.name}. La version sera vérifiée si elle peut être déterminée ; l’espace disponible sera contrôlé avant le chargement.`
               : "Sélectionne un projet."}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-4">
+        <div className="grid grid-cols-1 gap-4">
           <div className="space-y-2">
             <h3 className="text-sm font-semibold">1. Choisir la source</h3>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="group" aria-label="Origine de la sauvegarde">
@@ -242,7 +242,7 @@ export function RestoreDatabaseDialog({
             <h3 id="restore-summary-title" className="font-semibold">
               4. Vérifier avant de lancer
             </h3>
-            <dl className="mt-2 grid gap-1 text-xs sm:grid-cols-[auto_1fr] sm:gap-x-3">
+            <dl className="mt-2 grid gap-1 text-xs sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-x-3">
               <dt className="text-muted-foreground">Projet</dt>
               <dd className="break-all font-medium">{project?.name || "Non sélectionné"}</dd>
               <dt className="text-muted-foreground">Nouvelle base</dt>
@@ -329,8 +329,8 @@ export function RestoreDatabaseDialog({
               {submitting
                 ? "Préparation de la restauration…"
                 : source === "sudokeys"
-                  ? `Récupérer et restaurer ${db && !nameError ? db : "la base"}`
-                  : `Restaurer ${db && !nameError ? db : "la base"}`}
+                  ? "Récupérer et restaurer la base"
+                  : "Restaurer la base"}
             </Button>
           </DialogFooter>
         </div>

@@ -256,7 +256,9 @@ export function RemoteBackupPicker({
         )}
         {groups.map(([project, backups]) => (
           <div key={project}>
-            <div className="sticky top-0 border-b bg-muted px-3 py-1.5 text-xs font-semibold">{project}</div>
+            <div className="sticky top-0 border-b bg-muted px-3 py-1.5 text-xs font-semibold [overflow-wrap:anywhere]">
+              {project}
+            </div>
             {backups.map((backup) => {
               const active = selected?.id === backup.id;
               return (
@@ -273,7 +275,7 @@ export function RemoteBackupPicker({
                 >
                   <span className="min-w-0">
                     <span className="block break-all font-medium">{backup.database}</span>
-                    <span className="block text-xs text-muted-foreground">
+                    <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">
                       Branche {backup.branch} · {formatBackupDate(backup.last_modified)}
                     </span>
                   </span>
