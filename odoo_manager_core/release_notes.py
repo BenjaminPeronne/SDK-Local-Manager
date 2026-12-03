@@ -13,6 +13,15 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.58.3",
+        "2026-12-03",
+        (
+            "La désinstallation ne peut plus effacer ton dossier personnel, même avec un dossier de réglages "
+            "choisi à la main.",
+            "La suppression d’une base restée incomplète accepte tous les noms de base sans risque d’erreur.",
+        ),
+    ),
+    (
         "0.58.2",
         "2026-12-02",
         (
