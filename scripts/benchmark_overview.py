@@ -4,6 +4,7 @@
 Les sondes Docker, les bases et le système de fichiers sont simulés : ce benchmark ne
 mesure ni Docker réel, ni SSE, ni l'interface. Il ne modifie aucun projet.
 """
+
 import json
 import math
 import statistics
@@ -22,7 +23,9 @@ def percentile(values, percent):
 
 def measure(count, running, iterations=200):
     names = [f"bench-{index}" for index in range(count)]
-    statuses = {f"{kind}-{name}": "running" if running else "exited" for name in names for kind in ("odoo", "postgresql")}
+    statuses = {
+        f"{kind}-{name}": "running" if running else "exited" for name in names for kind in ("odoo", "postgresql")
+    }
     probes = {"containers": 0, "databases": 0, "odoo": 0}
 
     def containers(_names):
@@ -54,10 +57,17 @@ def measure(count, running, iterations=200):
             encoded = json.dumps(payload, ensure_ascii=False).encode()
             elapsed.append((time.perf_counter() - start) * 1000)
             cpu.append((time.process_time() - process_start) * 1000)
-    return {"projects": count, "running": running, "iterations": iterations,
-            "wall_ms_p50": round(statistics.median(elapsed), 3), "wall_ms_p95": round(percentile(elapsed, .95), 3),
-            "cpu_ms_p50": round(statistics.median(cpu), 3), "cpu_ms_p95": round(percentile(cpu, .95), 3),
-            "json_bytes": len(encoded), "simulated_probe_requests_per_overview": {key: value / iterations for key, value in probes.items()}}
+    return {
+        "projects": count,
+        "running": running,
+        "iterations": iterations,
+        "wall_ms_p50": round(statistics.median(elapsed), 3),
+        "wall_ms_p95": round(percentile(elapsed, 0.95), 3),
+        "cpu_ms_p50": round(statistics.median(cpu), 3),
+        "cpu_ms_p95": round(percentile(cpu, 0.95), 3),
+        "json_bytes": len(encoded),
+        "simulated_probe_requests_per_overview": {key: value / iterations for key, value in probes.items()},
+    }
 
 
 if __name__ == "__main__":

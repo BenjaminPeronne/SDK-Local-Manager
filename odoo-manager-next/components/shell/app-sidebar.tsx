@@ -395,9 +395,7 @@ export function AppSidebar({
             {(displayedRunning || displayedServerStopped) && (
               <StatusChip
                 tone={displayedRunning ? "odoo" : "warn"}
-                label={
-                  displayedRunning ? "Odoo allumé" : "Odoo arrêté · Clique sur Démarrer pour le relancer"
-                }
+                label={displayedRunning ? "Odoo allumé" : "Odoo arrêté · Clique sur Démarrer pour le relancer"}
               >
                 <OdooMark />
               </StatusChip>
@@ -586,11 +584,13 @@ export function AppSidebar({
             </Button>
           </div>
           <div className="mt-2 grid grid-cols-3 gap-1" role="group" aria-label="Filtrer les projets">
-            {([
-              ["all", "Tous"],
-              ["running", "Démarrés"],
-              ["favorites", "Favoris"],
-            ] as const).map(([scope, label]) => (
+            {(
+              [
+                ["all", "Tous"],
+                ["running", "Démarrés"],
+                ["favorites", "Favoris"],
+              ] as const
+            ).map(([scope, label]) => (
               <Button
                 key={scope}
                 size="sm"
@@ -707,9 +707,17 @@ export function AppSidebar({
                       <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                     )}
                     {expanded ? (
-                      <FolderOpen className="h-4 w-4 shrink-0 text-primary" style={{ color: section.color }} aria-hidden="true" />
+                      <FolderOpen
+                        className="h-4 w-4 shrink-0 text-primary"
+                        style={{ color: section.color }}
+                        aria-hidden="true"
+                      />
                     ) : (
-                      <Folder className="h-4 w-4 shrink-0 text-primary" style={{ color: section.color }} aria-hidden="true" />
+                      <Folder
+                        className="h-4 w-4 shrink-0 text-primary"
+                        style={{ color: section.color }}
+                        aria-hidden="true"
+                      />
                     )}
                     <span className="truncate">{section.name}</span>
                     <span className="shrink-0 rounded-full bg-background px-1.5 text-xs font-medium tabular-nums text-muted-foreground">

@@ -117,11 +117,11 @@ def save_multipart_upload(stream, content_length, content_type, destination, fil
                     if index >= 0:
                         while len(buffer) < index + len(delimiter) + 2 and fill():
                             pass
-                        suffix = buffer[index + len(delimiter):index + len(delimiter) + 2]
+                        suffix = buffer[index + len(delimiter) : index + len(delimiter) + 2]
                         if suffix in (b"\r\n", b"--"):
                             break
-                        sink.write(buffer[:index + 1])
-                        buffer = buffer[index + 1:]
+                        sink.write(buffer[: index + 1])
+                        buffer = buffer[index + 1 :]
                         continue
                     if len(buffer) > keep:
                         sink.write(buffer[:-keep])

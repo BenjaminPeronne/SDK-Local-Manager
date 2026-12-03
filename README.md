@@ -493,7 +493,7 @@ Corriger la mise en forme :
 cd odoo-manager-next && npm run format && cd .. && ruff check --fix . && ruff format .
 ```
 
-ruff s'installe avec `brew install ruff` (ou `pipx install ruff`). Dans VS Code, les extensions ESLint, Prettier et Ruff appliquent ces réglages à l'enregistrement.
+ruff s'installe avec `pipx install ruff==0.17.6`, la version de la CI (`.github/workflows/validate.yml`) : une autre version peut formater autrement. Dans VS Code, les extensions ESLint, Prettier et Ruff appliquent ces réglages à l'enregistrement.
 
 ---
 

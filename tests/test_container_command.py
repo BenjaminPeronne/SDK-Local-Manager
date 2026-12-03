@@ -18,7 +18,10 @@ class ContainerCommandTests(unittest.TestCase):
             return 0
 
         service.stream.side_effect = stream
-        with patch.object(web, "validate_project", return_value="DEMO"), patch.object(web, "project_service", return_value=service):
+        with (
+            patch.object(web, "validate_project", return_value="DEMO"),
+            patch.object(web, "project_service", return_value=service),
+        ):
             web.container_command_job(job, "DEMO", "pwd")
         service.docker.assert_called_once_with("exec", "odoo-DEMO", "sh", "-lc", "exec </dev/null\npwd")
         job.add.assert_called_once_with("Commande dans le conteneur Odoo du projet DEMO.")
@@ -35,7 +38,10 @@ class ContainerCommandTests(unittest.TestCase):
 
     def test_stopped_container_and_failed_command_report_errors(self):
         service = Mock()
-        with patch.object(web, "validate_project", return_value="DEMO"), patch.object(web, "project_service", return_value=service):
+        with (
+            patch.object(web, "validate_project", return_value="DEMO"),
+            patch.object(web, "project_service", return_value=service),
+        ):
             service.is_running.return_value = False
             with self.assertRaisesRegex(RuntimeError, "n'est pas démarré"):
                 web.container_command_job(Mock(), "DEMO", "pwd")

@@ -33,9 +33,13 @@ class SidecarCacheTests(unittest.TestCase):
                 main.run = build
                 package.__main__ = main
                 args = [str(SCRIPT)] + (["--clean"] if clean else [])
-                with patch.object(MODULE, "ROOT", root), patch.object(MODULE, "BINARIES", binaries), \
-                     patch.object(sys, "argv", args), patch.dict(sys.modules, {"PyInstaller": package, "PyInstaller.__main__": main}), \
-                     patch.dict(MODULE.os.environ, {"PYINSTALLER_CONFIG_DIR": str(root / "config")}):
+                with (
+                    patch.object(MODULE, "ROOT", root),
+                    patch.object(MODULE, "BINARIES", binaries),
+                    patch.object(sys, "argv", args),
+                    patch.dict(sys.modules, {"PyInstaller": package, "PyInstaller.__main__": main}),
+                    patch.dict(MODULE.os.environ, {"PYINSTALLER_CONFIG_DIR": str(root / "config")}),
+                ):
                     MODULE.main()
                 self.assertEqual("--clean" in calls[0], clean)
                 self.assertTrue((binaries / MODULE.RUNTIME_NAME).is_dir())

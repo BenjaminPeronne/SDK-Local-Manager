@@ -271,7 +271,14 @@ class S3Client:
         self._virtual_hosted = False
         endpoint = access.endpoint if "://" in access.endpoint else f"https://{access.endpoint}"
         parts = urllib.parse.urlsplit(endpoint)
-        if parts.scheme.lower() != "https" or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
+        if (
+            parts.scheme.lower() != "https"
+            or not parts.hostname
+            or parts.username
+            or parts.password
+            or parts.query
+            or parts.fragment
+        ):
             raise ValueError("L'adresse du stockage S3 doit être une URL HTTPS valide.")
         self._scheme, self._host, self._base_path = parts.scheme, parts.netloc, parts.path.rstrip("/")
 

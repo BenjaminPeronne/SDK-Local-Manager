@@ -8066,7 +8066,9 @@ def switch_checkout_branch(job, creator, root, branch, local_changes=""):
 
     changed = checkout_local_changes(creator, root)
     if changed and local_changes == "stash":
-        code, output = git("stash", "push", "--include-untracked", "--message", f"Odoo Manager : avant la branche {branch}")
+        code, output = git(
+            "stash", "push", "--include-untracked", "--message", f"Odoo Manager : avant la branche {branch}"
+        )
         if code:
             raise RuntimeError(f"Mise de côté des modifications de {root.name} impossible : {output.strip()[-400:]}")
         job.add(

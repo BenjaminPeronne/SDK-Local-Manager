@@ -1292,7 +1292,8 @@ export default function Home() {
       stopLiveLogStream();
     });
     source.onerror = () => {
-      if (logStreamRef.current === source) pushToast("error", "Le journal Odoo a été interrompu. Reconnexion en cours…");
+      if (logStreamRef.current === source)
+        pushToast("error", "Le journal Odoo a été interrompu. Reconnexion en cours…");
     };
   }
 
@@ -1484,8 +1485,7 @@ export default function Home() {
       isJobUnfinished(job) &&
       (job.title === `Démarrer ${selectedProjectName}` || job.title === `Arrêter ${selectedProjectName}`),
   );
-  const selectedProjectLifecycleJob =
-    projectLifecycleJobs.find(isJobActive) ?? projectLifecycleJobs[0];
+  const selectedProjectLifecycleJob = projectLifecycleJobs.find(isJobActive) ?? projectLifecycleJobs[0];
   const selectedProjectStarting = selectedProjectLifecycleJob?.title.startsWith("Démarrer ") ?? false;
   // Projet démarré sans aucune base : seuls les onglets Bases et Réglages ont un sens, et la
   // création de base devient l'étape recommandée. `selectedDb` reste renseigné pendant une sonde

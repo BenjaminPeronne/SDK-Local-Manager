@@ -133,7 +133,8 @@ export function SocleDialog({
         <DialogHeader>
           <DialogTitle>Installer des applications Odoo</DialogTitle>
           <DialogDescription>
-            Sélectionne les applications à installer dans {selectedDb || "la base choisie"}. L’aperçu indique les modules requis et ceux qu’Odoo ajoute automatiquement.
+            Sélectionne les applications à installer dans {selectedDb || "la base choisie"}. L’aperçu indique les
+            modules requis et ceux qu’Odoo ajoute automatiquement.
           </DialogDescription>
         </DialogHeader>
         <div className="relative">

@@ -15,10 +15,23 @@ type ProjectSettingsTabProps = {
   setDeleteDialogOpen: Dispatch<SetStateAction<boolean>>;
 };
 
-function SettingsGroup({ id, title, danger, children }: { id: string; title: string; danger?: boolean; children: ReactNode }) {
+function SettingsGroup({
+  id,
+  title,
+  danger,
+  children,
+}: {
+  id: string;
+  title: string;
+  danger?: boolean;
+  children: ReactNode;
+}) {
   return (
     <section aria-labelledby={id} className="space-y-2">
-      <h4 id={id} className={danger ? "text-sm font-semibold text-destructive" : "text-sm font-semibold text-muted-foreground"}>
+      <h4
+        id={id}
+        className={danger ? "text-sm font-semibold text-destructive" : "text-sm font-semibold text-muted-foreground"}
+      >
         {title}
       </h4>
       {children}
@@ -57,7 +70,10 @@ export function ProjectSettingsTab({
         </SettingsGroup>
         <SettingsGroup id="project-settings-updates" title="Mises à jour">
           <RefinedPanel>
-            <RefinedRow title="Mettre à jour ce projet" description="Récupère le dernier code et la dernière version d'Odoo.">
+            <RefinedRow
+              title="Mettre à jour ce projet"
+              description="Récupère le dernier code et la dernière version d'Odoo."
+            >
               <Button
                 variant="outline"
                 disabled={!selectedProjectReady}

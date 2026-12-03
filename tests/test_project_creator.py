@@ -404,8 +404,7 @@ class ProjectCreatorTests(unittest.TestCase):
         (module / "static/src").mkdir(parents=True)
         addons.mkdir(parents=True)
         (module / "__manifest__.py").write_text(
-            "{'name': 'Recette', 'assets': {'web.assets_backend': "
-            "['sudokeys_uat/static/src/**/*']}}",
+            "{'name': 'Recette', 'assets': {'web.assets_backend': ['sudokeys_uat/static/src/**/*']}}",
             encoding="utf-8",
         )
 

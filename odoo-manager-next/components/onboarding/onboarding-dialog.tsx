@@ -178,7 +178,11 @@ export function OnboardingDialog({
                   variant="outline"
                   onClick={requestTraefikInstall}
                   disabled={!creationPrerequisites?.git_available || loading || traefikInstallRunning}
-                  title={!creationPrerequisites?.git_available ? "Installe Git avant de configurer l’accès aux projets" : undefined}
+                  title={
+                    !creationPrerequisites?.git_available
+                      ? "Installe Git avant de configurer l’accès aux projets"
+                      : undefined
+                  }
                 >
                   {traefikInstallRunning ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

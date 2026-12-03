@@ -149,7 +149,9 @@ export function WelcomeScreen({
               optional
               readyLabel="Démarré"
               pendingLabel="Facultatif"
-              message={mailpit.running ? "Les e-mails des bases configurées pour les tests arrivent ici." : mailpit.message}
+              message={
+                mailpit.running ? "Les e-mails des bases configurées pour les tests arrivent ici." : mailpit.message
+              }
               action={
                 mailpit.running ? (
                   <Button size="sm" variant="outline" onClick={onOpenMailpit}>

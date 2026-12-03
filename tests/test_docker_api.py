@@ -78,7 +78,9 @@ class EndpointSelectionTests(unittest.TestCase):
             meta = Path(home) / ".docker" / "contexts" / "meta" / digest
             meta.mkdir(parents=True)
             host = f"unix://{home}/.docker/desktop/docker.sock"
-            (meta / "meta.json").write_text(json.dumps({"Name": "desktop-linux", "Endpoints": {"docker": {"Host": host}}}))
+            (meta / "meta.json").write_text(
+                json.dumps({"Name": "desktop-linux", "Endpoints": {"docker": {"Host": host}}})
+            )
             (Path(home) / ".docker" / "config.json").write_text('{"currentContext": "desktop-linux"}')
             self.assertEqual(
                 EngineEndpoint("unix", f"{home}/.docker/desktop/docker.sock"),

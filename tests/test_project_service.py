@@ -372,9 +372,7 @@ class ProjectServiceTests(unittest.TestCase):
 
         def stream_with_stop(command, cwd=None, log=None):
             if command[-2:] == ["stop", "traefik"]:
-                self.runner.traefik_containers = [
-                    traefik_container(state="exited", ports="", working_dir=str(traefik))
-                ]
+                self.runner.traefik_containers = [traefik_container(state="exited", ports="", working_dir=str(traefik))]
             return stream(command, cwd=cwd, log=log)
 
         self.runner.stream = stream_with_stop
@@ -392,9 +390,7 @@ class ProjectServiceTests(unittest.TestCase):
         self.assertTrue(any("Traefik utilise le port 8080 à la place" in line for line in logs))
 
     def test_other_web_server_on_port_is_named_when_traefik_cannot_move(self):
-        service = ProjectService(
-            self.settings, self.root, runner=self.runner, http_probe=lambda _url: (404, "foreign")
-        )
+        service = ProjectService(self.settings, self.root, runner=self.runner, http_probe=lambda _url: (404, "foreign"))
 
         with self.assertRaises(RuntimeError) as raised:
             service.wait_project_http("DEMO", log=lambda _line: None, sleep=lambda _seconds: None)
@@ -1160,9 +1156,7 @@ class ProjectServiceTests(unittest.TestCase):
         service, traefik = self.make_traefik_service(
             "services:\n  traefik:\n    container_name: traefik\n    ports:\n      - 80:80\n"
         )
-        self.runner.traefik_containers = [
-            traefik_container(state="exited", ports="", working_dir="/other/traefik")
-        ]
+        self.runner.traefik_containers = [traefik_container(state="exited", ports="", working_dir="/other/traefik")]
 
         with self.assertRaises(RuntimeError) as raised:
             service.start_traefik(log=lambda _line: None)

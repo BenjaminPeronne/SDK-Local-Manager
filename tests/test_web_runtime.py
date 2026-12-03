@@ -566,6 +566,7 @@ class DatabaseRestoreTests(unittest.TestCase):
 
     def test_json_reader_rejects_invalid_content_lengths(self):
         from types import SimpleNamespace
+
         for value in ("-1", "+1", "1.0", "１２"):
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, "Content-Length"):
                 web.Handler.read_json(SimpleNamespace(headers={"Content-Length": value}))
@@ -589,6 +590,7 @@ class DatabaseRestoreTests(unittest.TestCase):
 
     def test_rejects_an_oversized_compressed_manifest(self):
         from odoo_manager_core.archives import MAX_BACKUP_MANIFEST_BYTES
+
         with tempfile.TemporaryDirectory() as temporary:
             path = self.make_backup(temporary, manifest=" " * (MAX_BACKUP_MANIFEST_BYTES + 1))
             with self.assertRaisesRegex(ValueError, "Manifeste.*volumineux"):
@@ -710,10 +712,20 @@ class DatabaseRestoreTests(unittest.TestCase):
         for mode, expected in (("native", "verified"), ("partial", "partial"), (None, "unknown")):
             with self.subTest(mode=mode):
                 service = self.restore_service()
-                service.run_odoo_neutralize_command.side_effect = web.NeutralizationRestartError(mode, "HTTP indisponible")
+                service.run_odoo_neutralize_command.side_effect = web.NeutralizationRestartError(
+                    mode, "HTTP indisponible"
+                )
                 job, error, _backup_left, _arrival, _drop = self.run_restore(service)
                 self.assertIsInstance(error, web.NeutralizationRestartError)
-                self.assertEqual({"kind": "database_restore", "database": "demo_restore", "neutralization": expected, "restart": "failed"}, job.result)
+                self.assertEqual(
+                    {
+                        "kind": "database_restore",
+                        "database": "demo_restore",
+                        "neutralization": expected,
+                        "restart": "failed",
+                    },
+                    job.result,
+                )
                 service.install_python_package.assert_not_called()
 
     def test_restore_loads_the_dump_in_postgres_without_going_through_odoo(self):
@@ -1174,12 +1186,14 @@ class JobHistoryTests(unittest.TestCase):
         from types import SimpleNamespace
 
         with job_queue.JOBS_LOCK:
-            job_queue.JOBS.update({
-                1: SimpleNamespace(project="DEMO", status="done"),
-                2: SimpleNamespace(project="OTHER", status="done"),
-                3: SimpleNamespace(project="DEMO", status="running"),
-                4: SimpleNamespace(project="DEMO", status="done"),
-            })
+            job_queue.JOBS.update(
+                {
+                    1: SimpleNamespace(project="DEMO", status="done"),
+                    2: SimpleNamespace(project="OTHER", status="done"),
+                    3: SimpleNamespace(project="DEMO", status="running"),
+                    4: SimpleNamespace(project="DEMO", status="done"),
+                }
+            )
         with patch.object(job_queue, "persist_job_history"), patch.object(job_queue, "notify_jobs_changed"):
             job_queue.clear_jobs_history(project="DEMO", job_ids={1, 2, 3})
         with job_queue.JOBS_LOCK:
@@ -1189,8 +1203,13 @@ class JobHistoryTests(unittest.TestCase):
     def test_project_clear_endpoint_requires_ids_and_scopes_them(self):
         from types import SimpleNamespace
 
-        request = SimpleNamespace(param=lambda _name: "DEMO", handler=SimpleNamespace(read_json=lambda: {"ids": [1, 2]}))
-        with patch.object(web, "validate_project", return_value="DEMO"), patch.object(web, "clear_jobs_history") as clear:
+        request = SimpleNamespace(
+            param=lambda _name: "DEMO", handler=SimpleNamespace(read_json=lambda: {"ids": [1, 2]})
+        )
+        with (
+            patch.object(web, "validate_project", return_value="DEMO"),
+            patch.object(web, "clear_jobs_history") as clear,
+        ):
             web.clear_project_jobs_view(request)
             clear.assert_called_once_with(project="DEMO", job_ids={1, 2})
             request.handler.read_json = lambda: {}
@@ -2501,7 +2520,9 @@ class MailpitTests(unittest.TestCase):
         pull, tag, command = (call.args[1] for call in run_stream.call_args_list)
         # Téléchargée par son empreinte, nommée, puis lancée sous son nom.
         self.assertEqual(["docker", "pull", f"axllent/mailpit@{web.mailpit.MAILPIT_IMAGE_DIGEST}"], pull)
-        self.assertEqual(["docker", "tag", f"axllent/mailpit@{web.mailpit.MAILPIT_IMAGE_DIGEST}", web.mailpit.MAILPIT_IMAGE], tag)
+        self.assertEqual(
+            ["docker", "tag", f"axllent/mailpit@{web.mailpit.MAILPIT_IMAGE_DIGEST}", web.mailpit.MAILPIT_IMAGE], tag
+        )
         self.assertEqual(["docker", "run", "--detach", "--name", "mailpit"], command[:5])
         self.assertIn("traefik-local", command)
         self.assertIn("traefik.http.routers.mailpit.rule=Host(`mail.localhost`)", command)
@@ -3516,7 +3537,9 @@ class DockerEventsWiringTests(unittest.TestCase):
             patch.object(web, "SETTINGS", ManagerSettings()),
             patch.object(web, "docker_available", return_value=(True, "")),
             patch.object(web, "project_dirs", return_value=["OLD", "NEW", "BUSY"]),
-            patch.object(web, "container_statuses", side_effect=lambda names: {n: statuses.get(n, "exited") for n in names}),
+            patch.object(
+                web, "container_statuses", side_effect=lambda names: {n: statuses.get(n, "exited") for n in names}
+            ),
             patch.object(web, "run_capture", return_value=(0, inspect)),
             patch.object(web, "JOBS", {1: Mock(project="BUSY", status="running")}),
             patch.object(web, "Job") as job,
@@ -3537,7 +3560,10 @@ class DockerEventsWiringTests(unittest.TestCase):
             patch.object(web, "running_projects_started_at", return_value={"A": 1000.0}),
         ):
             payload = web.project_resources_payload()
-        self.assertEqual({"name": "A", "cpu_percent": 10.0, "memory": 2 * 1024**3, "memory_percent": 12.5, "started_at": 1000.0}, payload["projects"][0])
+        self.assertEqual(
+            {"name": "A", "cpu_percent": 10.0, "memory": 2 * 1024**3, "memory_percent": 12.5, "started_at": 1000.0},
+            payload["projects"][0],
+        )
         self.assertEqual((12.5, 18.8), (payload["docker"]["cpu_percent"], payload["docker"]["memory_percent"]))
         self.assertEqual(web.AUTO_STOP_AFTER_SECONDS, payload["auto_stop_after"])
 
@@ -3684,7 +3710,9 @@ class ContainerFolderSizeTests(unittest.TestCase):
                 patch.object(web, "MANAGER_FOLDERS", {}),
                 patch.object(web, "docker_available", return_value=(False, "")),
                 patch.object(web, "container_measurement_needed", return_value=True),
-                patch.object(web, "directory_sizes", return_value={str(project): 8192, str(project / "postgresql_data"): 4096}),
+                patch.object(
+                    web, "directory_sizes", return_value={str(project): 8192, str(project / "postgresql_data"): 4096}
+                ),
                 patch.object(web, "container_directory_size", return_value=500_000_000) as measure,
                 patch.object(web, "apparent_directory_size") as apparent,
                 patch.object(web, "publish_event"),
@@ -3694,7 +3722,9 @@ class ContainerFolderSizeTests(unittest.TestCase):
             row = web.DISK_USAGE["report"]["trash"][0]
             measure.assert_called_once_with(project / "postgresql_data", "postgres:16")
             apparent.assert_not_called()
-            self.assertEqual((8192 - 4096 + 500_000_000, 8192 - 4096 + 500_000_000), (row["bytes"], row["apparent_bytes"]))
+            self.assertEqual(
+                (8192 - 4096 + 500_000_000, 8192 - 4096 + 500_000_000), (row["bytes"], row["apparent_bytes"])
+            )
 
 
 class RemoveTreeTests(unittest.TestCase):

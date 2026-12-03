@@ -117,7 +117,7 @@ class DistributionContentTests(unittest.TestCase):
         docker_check = provisioning.index("systemctl is-active --quiet docker")
         self.assertIn("exit 1", provisioning[docker_check : provisioning.index("done", docker_check)])
         self.assertLess(docker_check, provisioning.index('> "$RELEASE_FILE"'))
-        self.assertNotIn('log "Docker n\'a pas démarré : voir', provisioning)
+        self.assertNotIn("log \"Docker n'a pas démarré : voir", provisioning)
 
     def test_provisioning_never_touches_projects(self):
         provisioning = (WSL_DIRECTORY / "provision.sh").read_text(encoding="utf-8")

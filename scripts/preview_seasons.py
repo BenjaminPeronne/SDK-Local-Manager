@@ -105,7 +105,9 @@ def main() -> int:
         webbrowser.open_new_tab(url)
         # Laisse le navigateur ouvrir les onglets dans l'ordre.
         time.sleep(0.4)
-    print("\nRéduire les animations dans le système coupe les œufs, chauves-souris, flocons et confettis : c'est voulu.")
+    print(
+        "\nRéduire les animations dans le système coupe les œufs, chauves-souris, flocons et confettis : c'est voulu."
+    )
     return 0
 
 

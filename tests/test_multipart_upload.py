@@ -141,7 +141,11 @@ class ModuleZipUploadEndpointTests(unittest.TestCase):
             "POST",
             path,
             body=body,
-            headers={"Host": f"127.0.0.1:{self.port}", "Content-Type": CONTENT_TYPE, "X-SDK-Manager-Token": "multipart-test-token"},
+            headers={
+                "Host": f"127.0.0.1:{self.port}",
+                "Content-Type": CONTENT_TYPE,
+                "X-SDK-Manager-Token": "multipart-test-token",
+            },
         )
         response = connection.getresponse()
         payload = json.loads(response.read() or b"{}")
