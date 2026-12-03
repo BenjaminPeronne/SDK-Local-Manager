@@ -4150,7 +4150,7 @@ env.cr.commit()
         )
 
     def reset_pending_module_operations(self, project, db_name, keep=(), log=None):
-        excluded = ",".join("'" + name.replace("'", "''") + "'" for name in sorted(keep))
+        excluded = ",".join(database_restore.sql_literal(name) for name in sorted(keep))
         condition = f"state in {PENDING_MODULE_STATES_SQL}" + (f" and name not in ({excluded})" if excluded else "")
         query = (
             "update ir_module_module "

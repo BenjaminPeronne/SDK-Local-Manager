@@ -5058,8 +5058,6 @@ def drop_partial_database(job, project, db_name):
     if container_status(f"postgresql-{project}") != "running":
         job.add(f"PostgreSQL arrêté : rien à supprimer pour {db_name}.")
         return
-    literal = db_name.replace("'", "''")
-    identifier = db_name.replace('"', '""')
     refusals = 0
     recovery_deadline = time.monotonic() + POSTGRES_RECOVERY_WAIT
     recovering = False
@@ -5079,9 +5077,9 @@ def drop_partial_database(job, project, db_name):
                 "-d",
                 "postgres",
                 "-c",
-                f"select pg_terminate_backend(pid) from pg_stat_activity where datname = '{literal}' and pid <> pg_backend_pid();",
+                f"select pg_terminate_backend(pid) from pg_stat_activity where datname = {database_restore.sql_literal(db_name)} and pid <> pg_backend_pid();",
                 "-c",
-                f'drop database if exists "{identifier}";',
+                f"drop database if exists {database_restore.sql_identifier(db_name)};",
             ),
             timeout=120,
         )
