@@ -5,6 +5,7 @@
  * jusqu'à la dernière seconde, et Windows verrouille les fichiers ouverts).
  */
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 
 const UNINSTALLER = "Uninstall SDK Local Manager.exe";
@@ -27,10 +28,17 @@ function debPackageName(output) {
   return /^[a-z0-9][a-z0-9.+-]+$/.test(name) ? name : "";
 }
 
+// Le dossier personnel, la racine ou l'un de leurs parents ne sont jamais effacés en bloc.
+function containsHome(folder, home) {
+  const relative = path.relative(path.resolve(folder), path.resolve(home));
+  return !relative.startsWith("..") && !path.isAbsolute(relative);
+}
+
 // Sous Windows, l'environnement Linux gardé (projets conservés) est dans le dossier de l'application.
-function foldersToRemove({ folders, keep = "" }) {
+function foldersToRemove({ folders, keep = "", home = os.homedir() }) {
   const result = [];
   for (const folder of new Set(folders.filter(Boolean))) {
+    if (containsHome(folder, home)) continue;
     if (!keep || path.dirname(keep) !== folder) {
       result.push(folder);
       continue;

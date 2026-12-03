@@ -19,6 +19,7 @@ const {
   APP_ORIGIN,
   API_TOKEN_HEADER,
   Backend,
+  apiTokenPath,
   configPath,
   reducedEffects,
   externalUrl,
@@ -236,10 +237,13 @@ async function uninstallApp(deleteProjects) {
       }),
     );
   }
+  // Un dossier de configuration imposé par variable peut être partagé : seuls nos fichiers en partent.
+  const customConfig = Boolean(process.env.ODOO_MANAGER_CONFIG || process.env.ODOO_MANAGER_CONFIG_DIR);
   const paths = foldersToRemove({
-    folders: [path.dirname(configPath()), app.getPath("userData"), app.getPath("logs")],
+    folders: [customConfig ? "" : path.dirname(configPath()), app.getPath("userData"), app.getPath("logs")],
     keep: wsl && !deleteProjects ? wsl.installRoot : "",
   });
+  if (customConfig) paths.push(configPath(), apiTokenPath());
   if (removal?.kind === "file") paths.push(removal.path);
   const [command, args] = cleanupCommand({ paths, then: removal?.kind === "nsis" ? removal.path : "" });
   spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true }).unref();

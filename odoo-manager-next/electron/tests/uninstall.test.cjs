@@ -42,6 +42,12 @@ test("l'environnement Linux gardé reste en place", () => {
   fs.rmSync(root, { recursive: true });
 });
 
+test("le dossier personnel et ses parents ne sont jamais effacés", () => {
+  const home = path.join(path.parse(os.tmpdir()).root, "home", "a");
+  const folders = [home, home + path.sep, path.dirname(home), path.parse(home).root, path.join(home, ".config/x")];
+  assert.deepEqual(foldersToRemove({ folders, home }), [path.join(home, ".config/x")]);
+});
+
 test("le nettoyage attend la fermeture sans laisser le shell interpréter les chemins", () => {
   const [command, args] = cleanupCommand({ platform: "linux", pid: 42, paths: ["/a b", "/$(x)"] });
   assert.equal(command, "/bin/sh");
