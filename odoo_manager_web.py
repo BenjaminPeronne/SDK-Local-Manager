@@ -1845,10 +1845,16 @@ def database_base_versions(project, databases):
     if container_status(f"postgresql-{project}") != "running":
         return versions, incomplete
     restoring = databases_being_restored(project)
-    for db_name in databases:
-        if db_name == "postgres":
-            continue
-        code, output = psql_capture(project, DATABASE_STATE_SQL, db_name, timeout=8)
+    db_names = [db_name for db_name in databases if db_name != "postgres"]
+    if not db_names:
+        return versions, incomplete
+    # Un `docker exec psql` par base (100 à 200 ms chacun) : en parallèle, le temps ne croît plus avec les bases.
+    with ThreadPoolExecutor(
+        max_workers=min(DOCKER_PROBE_WORKERS, len(db_names)), thread_name_prefix="database-versions"
+    ) as executor:
+        results = executor.map(lambda db_name: psql_capture(project, DATABASE_STATE_SQL, db_name, timeout=8), db_names)
+        captures = list(zip(db_names, results, strict=True))
+    for db_name, (code, output) in captures:
         lines = output.strip().splitlines() if code == 0 else []
         version, _separator, foreign_keys = lines[0].partition("|") if lines else ("", "", "")
         if version:

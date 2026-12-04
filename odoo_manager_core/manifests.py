@@ -14,14 +14,32 @@ from pathlib import Path
 INSTALLED_MODULE_STATES = frozenset(("installed", "to install", "to upgrade"))
 
 
+# Manifeste analysé, gardé tant que la date de modification du fichier ne change pas : la liste
+# des modules et le graphe des dépendances relisaient sinon des milliers de fichiers à chaque fois.
+# Les appelants ne font que lire le dictionnaire rendu : il ne doit pas être modifié.
+MANIFEST_CACHE = {}
+
+
 def read_manifest_dict(path):
     # Odoo lit lui-même le manifeste avec ast.literal_eval : même règle ici.
     for filename in ("__manifest__.py", "__openerp__.py"):
+        manifest_path = Path(path) / filename
         try:
-            text = (Path(path) / filename).read_text(encoding="utf-8", errors="ignore")
+            stat = manifest_path.stat()
         except OSError:
             continue
-        return parse_manifest_text(text)
+        key = str(manifest_path)
+        signature = (stat.st_mtime_ns, stat.st_size)
+        cached = MANIFEST_CACHE.get(key)
+        if cached and cached[0] == signature:
+            return cached[1]
+        try:
+            text = manifest_path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        manifest = parse_manifest_text(text)
+        MANIFEST_CACHE[key] = (signature, manifest)
+        return manifest
     return {}
 
 
