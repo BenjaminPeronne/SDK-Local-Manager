@@ -197,6 +197,13 @@ export function ProjectHeader({
     }
   }
 
+  // Un bouton grisé n'affiche pas son info-bulle au clavier ni au toucher : la raison reste écrite à l'écran.
+  const openingHint =
+    !selectedProjectReady || selectedProjectOnline || selectedProjectLifecycleJob
+      ? undefined
+      : selectedProject?.odoo_status === "docker off"
+        ? "Lance Docker Desktop pour démarrer le projet et ouvrir Odoo."
+        : "Démarre le projet pour ouvrir Odoo.";
   const actionWidth = tabs ? undefined : "w-full";
   const projectState = selectedProjectStarting
     ? { label: "Démarrage…", tone: "busy" }
@@ -287,11 +294,7 @@ export function ProjectHeader({
         Boolean(selectedProjectLifecycleJob) ||
         selectedProject?.odoo_status === "docker off"
       }
-      title={
-        selectedOdooServerStopped
-          ? "Le conteneur Odoo tourne, mais pas le serveur Odoo : Démarrer le relance."
-          : undefined
-      }
+      title={selectedOdooServerStopped ? "Odoo est en pause : Démarrer le relance." : undefined}
       onClick={() => selectedProject && void startProject(selectedProject)}
     >
       {selectedProjectStarting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
@@ -319,7 +322,9 @@ export function ProjectHeader({
             disabled={
               !selectedProjectReady || !selectedProjectOnline || openingOdoo || Boolean(selectedProjectLifecycleJob)
             }
-            aria-describedby={odooDatabases.length ? "odoo-opening-target" : undefined}
+            aria-describedby={
+              (selectedProjectOnline && odooDatabases.length) || openingHint ? "odoo-opening-target" : undefined
+            }
             onClick={() => requestOpenOdoo()}
           >
             {openingOdoo ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}
@@ -470,24 +475,31 @@ export function ProjectHeader({
     </div>
   );
 
-  const databaseSelector = selectedProjectOnline && odooDatabases.length > 0 && (
-    <div id="odoo-opening-target" className="flex min-w-0 flex-wrap items-center gap-2">
-      <label htmlFor="project-work-database" className="text-sm font-medium text-muted-foreground">
-        Base de travail
-      </label>
-      <Select value={selectedDb} onValueChange={chooseDatabase}>
-        <SelectTrigger id="project-work-database" placeholder="Choisir une base" className="w-full min-w-0 sm:w-56">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {odooDatabases.map((db) => (
-            <SelectItem key={db} value={db}>
-              {db}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
+  const databaseSelector = openingHint ? (
+    <p id="odoo-opening-target" className="text-sm text-muted-foreground">
+      {openingHint}
+    </p>
+  ) : (
+    selectedProjectOnline &&
+    odooDatabases.length > 0 && (
+      <div id="odoo-opening-target" className="flex min-w-0 flex-wrap items-center gap-2">
+        <label htmlFor="project-work-database" className="text-sm font-medium text-muted-foreground">
+          Base de travail
+        </label>
+        <Select value={selectedDb} onValueChange={chooseDatabase}>
+          <SelectTrigger id="project-work-database" placeholder="Choisir une base" className="w-full min-w-0 sm:w-56">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {odooDatabases.map((db) => (
+              <SelectItem key={db} value={db}>
+                {db}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    )
   );
   const refreshButton = refreshAllViews && (
     <Button

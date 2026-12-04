@@ -143,7 +143,8 @@ export const ModuleRow = memo(function ModuleRow({
             Mettre à jour
           </Button>
         )}
-        {module.state !== "installed" && module.state !== "to upgrade" && (
+        {/* « Non installable » ou « À désinstaller » : Odoo refuserait l'installation. */}
+        {!["installed", "to upgrade", "uninstallable", "to remove"].includes(module.state) && (
           <Button
             className="w-full whitespace-nowrap"
             size="sm"

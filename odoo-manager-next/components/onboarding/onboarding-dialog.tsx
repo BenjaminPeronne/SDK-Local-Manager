@@ -51,6 +51,12 @@ export function OnboardingDialog({
   traefikInstallRunning,
 }: OnboardingDialogProps) {
   const gitInstallRunning = jobs.some((job) => isJobUnfinished(job) && job.title === "Installer Git pour Windows");
+  // Seuls ces trois éléments bloquent la création ; Docker et l'accès navigateur peuvent attendre.
+  const missingForCreation = [
+    !creationPrerequisites?.workspace_ready && "le dossier des projets",
+    !creationPrerequisites?.git_available && "Git",
+    !creationPrerequisites?.ssh_key_present && "la clé GitLab",
+  ].filter((item): item is string => Boolean(item));
   // La clé GitLab déjà déclarée reste côté Windows : sans elle, l'environnement Linux ne clone rien.
   async function requestSshKeyImport() {
     try {
@@ -214,12 +220,8 @@ export function OnboardingDialog({
             Configurer plus tard
           </Button>
           <Button
-            disabled={
-              loadingCreationPrerequisites ||
-              !creationPrerequisites?.workspace_ready ||
-              !creationPrerequisites.git_available ||
-              !creationPrerequisites.ssh_key_present
-            }
+            disabled={loadingCreationPrerequisites || missingForCreation.length > 0}
+            aria-describedby={missingForCreation.length ? "onboarding-missing" : undefined}
             onClick={async () => {
               await completeOnboarding();
               onOpenChange(false);
@@ -230,6 +232,11 @@ export function OnboardingDialog({
             Créer mon premier projet
           </Button>
         </div>
+        {!loadingCreationPrerequisites && missingForCreation.length > 0 && (
+          <p id="onboarding-missing" className="text-right text-sm text-muted-foreground">
+            Pour créer un projet, il manque : {missingForCreation.join(", ")}.
+          </p>
+        )}
       </DialogContent>
     </Dialog>
   );

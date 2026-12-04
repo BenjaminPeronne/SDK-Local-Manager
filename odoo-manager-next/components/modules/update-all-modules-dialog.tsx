@@ -87,6 +87,13 @@ export function UpdateAllModulesDialog({
   const someMissingPendingModulesSelected =
     pendingModulesWithMissingCode.some((module) => missingModulesToIgnore.has(module.name)) &&
     !allMissingPendingModulesSelected;
+  // Le bouton grisé dit ce qui reste à régler, au lieu de laisser chercher dans la fenêtre.
+  const missingCodeCount = updateScope === "all" ? pendingModulesWithMissingCode.length : 0;
+  const blockedReason = missingCodeCount
+    ? `Règle d’abord ${missingCodeCount > 1 ? `les ${missingCodeCount} modules` : "le module"} sans code ci-dessus.`
+    : updateScope === "all" && updateFilestoreStatus?.missing && !allowMissingFilestore
+      ? "Coche « Continuer sans télécharger les fichiers joints » pour lancer la mise à jour."
+      : "";
   function toggleMissingModuleToIgnore(moduleName: string, checked: boolean) {
     setMissingModulesToIgnore((current) => {
       const next = new Set(current);
@@ -136,7 +143,7 @@ export function UpdateAllModulesDialog({
     }
   }
   async function confirmUpdateAllOdooModules() {
-    const db = selectedDatabaseOrNotify("la MAJ complète Odoo");
+    const db = selectedDatabaseOrNotify("la mise à jour complète Odoo");
     if (!db || !selectedProject) return;
     const targeted = updateScope === "imported" && detectedImportedModules.length > 0;
     const job = await createJob(
@@ -167,7 +174,7 @@ export function UpdateAllModulesDialog({
     >
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>MAJ complète Odoo</DialogTitle>
+          <DialogTitle>Mise à jour complète Odoo</DialogTitle>
           <DialogDescription>
             Choisis la portée de l’opération. Les modules détectés après le dernier import SSH sont proposés en
             priorité.
@@ -200,7 +207,7 @@ export function UpdateAllModulesDialog({
               )}
               onClick={() => setUpdateScope("all")}
             >
-              <span className="block font-medium">Forcer la MAJ complète</span>
+              <span className="block font-medium">Forcer la mise à jour complète</span>
               <span className="mt-1 block text-xs text-muted-foreground">
                 Exécuter la mise à jour de l’ensemble des modules installés.
               </span>
@@ -379,21 +386,22 @@ export function UpdateAllModulesDialog({
           </Button>
           <Button
             disabled={
-              !selectedProjectReady ||
-              !canUseDb ||
-              loading ||
-              checkingUpdatePrerequisites ||
-              Boolean(updateScope === "all" && pendingModulesWithMissingCode.length) ||
-              Boolean(updateScope === "all" && updateFilestoreStatus?.missing && !allowMissingFilestore)
+              !selectedProjectReady || !canUseDb || loading || checkingUpdatePrerequisites || Boolean(blockedReason)
             }
+            aria-describedby={blockedReason ? "update-all-blocked" : undefined}
             onClick={confirmUpdateAllOdooModules}
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCcw className="h-4 w-4" />}
             {updateScope === "imported" && detectedImportedModules.length
               ? "Traiter les modules importés"
-              : "Lancer la MAJ complète"}
+              : "Lancer la mise à jour complète"}
           </Button>
         </div>
+        {blockedReason && (
+          <p id="update-all-blocked" className="text-right text-sm text-muted-foreground">
+            {blockedReason}
+          </p>
+        )}
       </DialogContent>
     </Dialog>
   );
