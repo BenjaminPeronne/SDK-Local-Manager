@@ -341,7 +341,7 @@ class FilestoreNameTests(unittest.TestCase):
         self.assertEqual(len(commands), 1)
         self.assertNotIn("rm", commands[0])
 
-    @patch("odoo_manager_web.time.sleep")
+    @patch("odoo_manager_web.job_control.sleep")
     @patch("odoo_manager_web.clear_project_module_cache")
     @patch("odoo_manager_web.invalidate_overview_databases")
     @patch("odoo_manager_web.container_status", return_value="running")

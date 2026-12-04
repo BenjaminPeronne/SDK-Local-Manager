@@ -5091,7 +5091,7 @@ def drop_partial_database(job, project, db_name):
                     "Le serveur de bases de données redémarre après un arrêt brutal : attente avant la suppression..."
                 )
                 recovering = True
-            time.sleep(5)
+            job_control.sleep(5)  # interruptible, sauf dans une étape protégée ou un retour arrière
             continue
         job.add(output[-600:] if output else f"Suppression de {db_name} refusée par PostgreSQL.")
         refusals += 1
