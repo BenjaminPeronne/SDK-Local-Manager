@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
 import { DropdownMenu } from "@radix-ui/themes";
 import {
@@ -30,7 +31,6 @@ import {
 import { api } from "@/lib/api";
 import { formatNameList, statusVariant } from "@/lib/format";
 import { deletionLabel, deletionMoment, type RetentionTone } from "@/lib/retention";
-import { MobileAccessDialog } from "@/components/projects/mobile-access-dialog";
 import type {
   DatabaseMenuAction,
   DependencyReport,
@@ -56,6 +56,11 @@ import { Notice } from "@/components/common/notice";
 import { dependencySummary } from "@/components/databases/dependencies-dialog";
 import { DropDatabaseDialog } from "@/components/databases/drop-database-dialog";
 import { FirstDatabaseCallout } from "@/components/databases/first-database-callout";
+
+// Dialogues rares : leur code arrive après le premier affichage au lieu de l'alourdir.
+const MobileAccessDialog = dynamic(() =>
+  import("@/components/projects/mobile-access-dialog").then((module) => module.MobileAccessDialog),
+);
 
 // Couleur de l'échéance : orange dans les sept derniers jours, rouge si l’échéance est dépassée.
 const DELETION_BADGE_VARIANTS: Record<RetentionTone, "secondary" | "warning" | "danger"> = {

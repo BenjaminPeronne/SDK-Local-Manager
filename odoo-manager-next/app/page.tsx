@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Boxes, Database, Loader2, Logs, Play, Settings } from "lucide-react";
 import { useApiAvailability } from "@/hooks/use-api-availability";
@@ -90,7 +91,6 @@ import { DeleteModuleCodeDialog } from "@/components/modules/delete-module-code-
 import type { ModuleSelectionBarProps } from "@/components/modules/module-selection-bar";
 import { ModulesTab } from "@/components/modules/modules-tab";
 import { RepositoryImportDialog } from "@/components/modules/repository-import-dialog";
-import { SocleDialog } from "@/components/modules/socle-dialog";
 import { TranslationResetDialog } from "@/components/modules/translation-reset-dialog";
 import { UninstallModulesDialog } from "@/components/modules/uninstall-modules-dialog";
 import { UpdateAllModulesDialog } from "@/components/modules/update-all-modules-dialog";
@@ -106,16 +106,13 @@ import { RefinedInterfaceNotice } from "@/components/notices/refined-interface-n
 import { RetentionNotice } from "@/components/notices/retention-notice";
 import { StagingCleanupNotice } from "@/components/notices/staging-cleanup-notice";
 import { TraefikAction, TraefikNotice } from "@/components/notices/traefik-notice";
-import { OnboardingDialog } from "@/components/onboarding/onboarding-dialog";
 import { GitLabTokenDialog } from "@/components/onboarding/gitlab-token-dialog";
 import { SshKeyDialog } from "@/components/onboarding/ssh-key-dialog";
 import { CreateProjectDialog } from "@/components/projects/create-project-dialog";
 import { DeleteProjectDialog } from "@/components/projects/delete-project-dialog";
 import { ProjectHeader } from "@/components/projects/project-header";
 import { ProjectSettingsTab } from "@/components/projects/project-settings-tab";
-import { SettingsDialog } from "@/components/settings/settings-dialog";
 import type { SettingsSectionId } from "@/components/settings/settings-section";
-import { AboutDialog } from "@/components/shell/about-dialog";
 import { ReleaseNotesAfterUpdate } from "@/components/shell/release-notes";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { LoadingScreen } from "@/components/shell/loading-screen";
@@ -123,9 +120,19 @@ import { WelcomeScreen } from "@/components/welcome/welcome-screen";
 import { useSeason, useSeasonResting } from "@/hooks/use-season";
 import { celebrateWithConfetti } from "@/components/seasonal/confetti";
 import { confettiPreviewRequested, type Season } from "@/lib/seasonal";
-import { WslSetupDialog } from "@/components/wsl-setup";
 import appIcon from "./icon.png";
 import localIcon from "./local-icon.png";
+
+// Dialogues rares : leur code arrive après le premier affichage au lieu de l'alourdir.
+const SocleDialog = dynamic(() => import("@/components/modules/socle-dialog").then((module) => module.SocleDialog));
+const OnboardingDialog = dynamic(() =>
+  import("@/components/onboarding/onboarding-dialog").then((module) => module.OnboardingDialog),
+);
+const SettingsDialog = dynamic(() =>
+  import("@/components/settings/settings-dialog").then((module) => module.SettingsDialog),
+);
+const AboutDialog = dynamic(() => import("@/components/shell/about-dialog").then((module) => module.AboutDialog));
+const WslSetupDialog = dynamic(() => import("@/components/wsl-setup").then((module) => module.WslSetupDialog));
 
 // Distance de défilement sur laquelle le bandeau des onglets collés passe de transparent à opaque.
 

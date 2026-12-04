@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { type Dispatch, type ReactNode, type RefObject, type SetStateAction, useState } from "react";
 import { DropdownMenu } from "@radix-ui/themes";
 import {
@@ -33,10 +34,14 @@ import type {
   Toast,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { MobileAccessDialog } from "@/components/projects/mobile-access-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+// Dialogues rares : leur code arrive après le premier affichage au lieu de l'alourdir.
+const MobileAccessDialog = dynamic(() =>
+  import("@/components/projects/mobile-access-dialog").then((module) => module.MobileAccessDialog),
+);
 
 type ProjectHeaderProps = {
   createJob: (action: string, payload?: Record<string, unknown>) => Promise<Job | null>;
