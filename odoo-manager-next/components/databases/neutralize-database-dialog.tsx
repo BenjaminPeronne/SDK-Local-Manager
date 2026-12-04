@@ -1,9 +1,18 @@
 "use client";
 
-import { ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { ShieldCheck, TriangleAlert } from "lucide-react";
 import type { Job, Project } from "@/lib/types";
+import { Notice } from "@/components/common/notice";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { SimplifiedNeutralizationNotice } from "@/components/databases/simplified-neutralization-notice";
 
 type NeutralizeDatabaseDialogProps = {
@@ -25,40 +34,49 @@ export function NeutralizeDatabaseDialog({
   selectedDb,
   selectedProject,
 }: NeutralizeDatabaseDialogProps) {
+  const [submitting, setSubmitting] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => !submitting && onOpenChange(next)}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Neutraliser {selectedDb || "la base"}</DialogTitle>
           <DialogDescription>
-            Odoo sera arrêté brièvement. Tous les crons métier, dont le contrôle d’abonnement, ainsi que les serveurs de
-            messagerie entrants et sortants seront désactivés. Sur les versions récentes, Odoo efface aussi les
-            identifiants SMTP. Les e-mails sont ensuite envoyés vers Mailpit, qui les affiche sans les transmettre, s’il
-            est démarré. Cette opération n’est pas réversible automatiquement.
+            La base n’envoie plus d’e-mails et ses tâches automatiques s’arrêtent, dont le contrôle d’abonnement. Les
+            e-mails restent visibles dans la boîte de test si elle est démarrée. Odoo s’arrête quelques secondes.
           </DialogDescription>
         </DialogHeader>
         <SimplifiedNeutralizationNotice odooVersion={selectedProject?.odoo_version} />
-        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/45 dark:text-amber-100">
-          À utiliser uniquement sur une copie locale ou une base de test, jamais sur la production.
-        </div>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+        <Notice tone="warning" icon={TriangleAlert} title="Ce qui sera perdu">
+          Les réglages d’envoi et de réception des e-mails, sans retour automatique. À faire seulement sur une copie
+          locale ou une base de test, jamais sur la production.
+        </Notice>
+        <DialogFooter>
+          <Button variant="outline" disabled={submitting} onClick={() => onOpenChange(false)}>
             Annuler
           </Button>
           <Button
-            disabled={!selectedProject || !canUseDb || loading}
+            data-dialog-submit
+            variant="destructive"
+            disabled={!selectedProject || !canUseDb || loading || submitting}
             onClick={async () => {
-              const job = await createJob("neutralize_database", {
-                project: selectedProject?.name,
-                db: selectedDb,
-              });
+              // Un second clic pendant l'envoi relancerait la neutralisation.
+              setSubmitting(true);
+              let job: Job | null;
+              try {
+                job = await createJob("neutralize_database", {
+                  project: selectedProject?.name,
+                  db: selectedDb,
+                });
+              } finally {
+                setSubmitting(false);
+              }
               if (job) onOpenChange(false);
             }}
           >
             <ShieldCheck className="h-4 w-4" />
-            Confirmer la neutralisation
+            {submitting ? "Neutralisation…" : "Neutraliser la base"}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

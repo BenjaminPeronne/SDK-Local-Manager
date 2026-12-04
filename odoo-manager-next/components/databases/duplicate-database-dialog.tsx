@@ -5,7 +5,14 @@ import { Copy } from "lucide-react";
 import type { Project } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { DefaultPasswordInput } from "@/components/common/default-password-input";
 import { DEFAULT_MASTER_PASSWORD } from "@/lib/odoo-defaults";
@@ -73,6 +80,7 @@ function DuplicateDatabaseForm({
   const [newName, setNewName] = useState(database ? `${database}_copie` : "");
   const [masterPwd, setMasterPwd] = useState(DEFAULT_MASTER_PASSWORD);
   const [neutralize, setNeutralize] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
 
   const trimmedName = newName.trim();
   const nameTaken = existingDatabases.includes(trimmedName);
@@ -92,7 +100,7 @@ function DuplicateDatabaseForm({
           {nameTaken && <span className="text-xs font-normal text-destructive">Cette base existe déjà.</span>}
         </label>
         <label className="grid gap-1.5 text-sm font-medium">
-          Master password
+          Mot de passe maître du projet
           <DefaultPasswordInput value={masterPwd} onChange={setMasterPwd} defaultValue={DEFAULT_MASTER_PASSWORD} />
         </label>
       </div>
@@ -113,19 +121,29 @@ function DuplicateDatabaseForm({
 
       {neutralize && <SimplifiedNeutralizationNotice odooVersion={project?.odoo_version} />}
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="outline" onClick={onCancel}>
+      <DialogFooter>
+        <Button variant="outline" disabled={submitting} onClick={onCancel}>
           Annuler
         </Button>
         <Button
           data-dialog-submit
-          disabled={disabled || !database || !trimmedName || trimmedName === database || nameTaken || !masterPwd}
-          onClick={() => onSubmit({ newName: trimmedName, masterPwd, neutralize })}
+          disabled={
+            disabled || submitting || !database || !trimmedName || trimmedName === database || nameTaken || !masterPwd
+          }
+          onClick={async () => {
+            // Un double clic lançait deux copies de la même base.
+            setSubmitting(true);
+            try {
+              await onSubmit({ newName: trimmedName, masterPwd, neutralize });
+            } finally {
+              setSubmitting(false);
+            }
+          }}
         >
           <Copy className="h-4 w-4" />
-          Dupliquer la base
+          {submitting ? "Lancement de la copie…" : "Dupliquer la base"}
         </Button>
-      </div>
+      </DialogFooter>
     </>
   );
 }

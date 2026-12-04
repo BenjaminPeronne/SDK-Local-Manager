@@ -1,8 +1,9 @@
 "use client";
 
-import type { Dispatch, SetStateAction } from "react";
-import { PackageX } from "lucide-react";
+import { type Dispatch, type SetStateAction, useState } from "react";
+import { Trash2, TriangleAlert } from "lucide-react";
 import type { Job, Project } from "@/lib/types";
+import { Notice } from "@/components/common/notice";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -47,14 +48,24 @@ export function DeleteModuleCodeDialog({
   setPendingDeleteCodeModules,
   setSelectedModules,
 }: DeleteModuleCodeDialogProps) {
+  const [submitting, setSubmitting] = useState(false);
+  const count = pendingDeleteCodeModules.length;
+
   async function confirmDeleteCode() {
-    if (!selectedProject || !pendingDeleteCodeModules.length) return;
-    const job = await createJob("delete_module_code", {
-      project: selectedProject.name,
-      db: deleteCodeUninstallFirst ? selectedDb : "",
-      modules: pendingDeleteCodeModules.join(","),
-      uninstall_first: deleteCodeUninstallFirst,
-    });
+    if (!selectedProject || !count) return;
+    // Un second clic pendant l'envoi lancerait une deuxième suppression.
+    setSubmitting(true);
+    let job: Job | null;
+    try {
+      job = await createJob("delete_module_code", {
+        project: selectedProject.name,
+        db: deleteCodeUninstallFirst ? selectedDb : "",
+        modules: pendingDeleteCodeModules.join(","),
+        uninstall_first: deleteCodeUninstallFirst,
+      });
+    } finally {
+      setSubmitting(false);
+    }
     if (job) {
       onOpenChange(false);
       setPendingDeleteCodeModules([]);
@@ -64,15 +75,17 @@ export function DeleteModuleCodeDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => !submitting && onOpenChange(next)}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Supprimer les modules du projet</DialogTitle>
+          <DialogTitle>Supprimer le code {count > 1 ? `de ${count} modules` : "d’un module"}</DialogTitle>
           <DialogDescription>
-            Cette action retire les modules de `odoo/addons` et supprime le dossier géré dans `odoo/addons-store`. Les
-            anciens imports encore liés depuis `.odoo_manager_imports` restent aussi nettoyés.
+            Le code de ces modules est retiré du dossier du projet. Les autres modules ne changent pas.
           </DialogDescription>
         </DialogHeader>
+        <Notice tone="danger" icon={TriangleAlert} title="Ce qui sera perdu">
+          Le code supprimé ne peut pas être récupéré depuis l’application.
+        </Notice>
         <div className="max-h-52 overflow-auto rounded-md border bg-muted/40 p-3 font-mono text-xs">
           {pendingDeleteCodeModules.map((name) => (
             <div key={name}>{name}</div>
@@ -82,27 +95,29 @@ export function DeleteModuleCodeDialog({
           <Checkbox
             className="mt-1"
             checked={deleteCodeUninstallFirst}
-            disabled={!canUseDb}
+            disabled={!canUseDb || submitting}
             onCheckedChange={(checked) => setDeleteCodeUninstallFirst(checked === true)}
           />
           <span>
-            <span className="block font-medium">Désinstaller de la base avant suppression</span>
+            <span className="block font-medium">Désinstaller d’abord de la base</span>
             <span className="block text-xs text-muted-foreground">
-              Recommandé si la base sélectionnée contient encore le module installé.
+              Conseillé si le module est encore installé : la base ne cherchera plus un code absent. Ses données dans la
+              base sont alors effacées.
             </span>
           </span>
         </label>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" disabled={submitting} onClick={() => onOpenChange(false)}>
             Annuler
           </Button>
           <Button
             variant="destructive"
-            disabled={!pendingDeleteCodeModules.length || loading}
+            data-dialog-submit
+            disabled={!count || loading || submitting}
             onClick={confirmDeleteCode}
           >
-            <PackageX className="h-4 w-4" />
-            Confirmer la suppression du projet
+            <Trash2 className="h-4 w-4" />
+            {submitting ? "Suppression…" : `Supprimer le code (${count})`}
           </Button>
         </DialogFooter>
       </DialogContent>
