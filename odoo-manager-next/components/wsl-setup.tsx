@@ -147,13 +147,13 @@ export function WslSetupDialog({
             detail={
               status?.distributionInstalled
                 ? `${status.distribution} · version ${status.release || "inconnue"}`
-                : "Docker, Git et le gestionnaire, installés en une fois."
+                : "Les outils pour lancer Odoo, Git et le gestionnaire, installés en une fois."
             }
           />
         </div>
 
         {rebootRequired && (
-          <p className="flex items-start gap-2 text-sm text-amber-600 dark:text-amber-400">
+          <p className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-300">
             <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
             Windows doit redémarrer pour terminer l’activation de sa fonction Linux. La préparation reprendra au
             prochain lancement.
@@ -175,7 +175,7 @@ export function WslSetupDialog({
         )}
         {busy && <PrepareProgress progress={progress} elapsed={elapsed} stepElapsed={elapsed - stepStartedAt} />}
         {!busy && state.step === "install-environment" && lowMemory && (
-          <p className="flex items-start gap-2 text-sm text-amber-600 dark:text-amber-400">
+          <p className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-300">
             <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
             {lowMemory}
           </p>

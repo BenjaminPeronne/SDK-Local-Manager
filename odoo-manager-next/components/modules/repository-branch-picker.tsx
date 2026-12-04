@@ -49,23 +49,23 @@ type BranchList =
 /** Ce que le changement fait au code du projet, selon la nature du dépôt. */
 function switchEffect(repository: ModuleRepository, moduleCount: number, branch: string) {
   if (repository.source === "import")
-    return `Les ${moduleCount} module(s) copiés depuis ${repository.name} sont recopiés depuis la branche ${branch}. Les copies actuelles sont mises de côté.`;
+    return `${moduleCount > 1 ? `Les ${moduleCount} modules copiés` : "Le module copié"} depuis ${repository.name} ${moduleCount > 1 ? "sont recopiés" : "est recopié"} depuis la branche ${branch}. Les copies actuelles sont mises de côté.`;
   if (repository.source === "sdk")
     return `Le dossier ${repository.name}, téléchargé depuis la plateforme SDK, est remplacé par la branche ${branch}. L’ancien dossier est mis de côté.`;
-  return `Les fichiers de ${repository.name} passent sur la branche ${branch}. Si des fichiers ont été modifiés sans être enregistrés dans Git, rien n’est changé.`;
+  return `Les fichiers de ${repository.name} passent sur la branche ${branch}. Si des fichiers ont été modifiés à la main, on te demande d’abord de les garder de côté ou de les effacer.`;
 }
 
 /** Ce que la mise à jour fait au code du projet : la même branche, à son dernier commit. */
 function updateEffect(repository: ModuleRepository, moduleCount: number, branch: string) {
   if (repositoryBranchLocked(repository))
     return repository.source === "sdk"
-      ? `Les fichiers de ${repository.name} sont remplacés par ceux du dernier commit de la branche ${branch}, puis Odoo redémarre s’il tournait. L’ancien dossier est mis de côté.`
-      : `Les fichiers de ${repository.name} reçoivent les derniers commits de la branche ${branch}, puis Odoo redémarre s’il tournait. Si des fichiers ont été modifiés sans être enregistrés dans Git, rien n’est changé.`;
+      ? `Les fichiers de ${repository.name} sont remplacés par ceux de la dernière version de la branche ${branch}, puis Odoo redémarre s’il tournait. L’ancien dossier est mis de côté.`
+      : `Les fichiers de ${repository.name} passent à la dernière version de la branche ${branch}, puis Odoo redémarre s’il tournait. Si des fichiers ont été modifiés à la main, on te demande d’abord de les garder de côté ou de les effacer.`;
   if (repository.source === "import")
-    return `Les ${moduleCount} module(s) copiés depuis ${repository.name} sont recopiés depuis le dernier commit de la branche ${branch}. Les copies actuelles sont mises de côté.`;
+    return `${moduleCount > 1 ? `Les ${moduleCount} modules copiés` : "Le module copié"} depuis ${repository.name} ${moduleCount > 1 ? "sont recopiés" : "est recopié"} depuis la dernière version de la branche ${branch}. Les copies actuelles sont mises de côté.`;
   if (repository.source === "sdk")
-    return `Le dossier ${repository.name}, téléchargé depuis la plateforme SDK, est remplacé par le dernier commit de la branche ${branch}. L’ancien dossier est mis de côté.`;
-  return `Les fichiers de ${repository.name} reçoivent les derniers commits de la branche ${branch}. Si des fichiers ont été modifiés sans être enregistrés dans Git, rien n’est changé.`;
+    return `Le dossier ${repository.name}, téléchargé depuis la plateforme SDK, est remplacé par la dernière version de la branche ${branch}. L’ancien dossier est mis de côté.`;
+  return `Les fichiers de ${repository.name} passent à la dernière version de la branche ${branch}. Si des fichiers ont été modifiés à la main, on te demande d’abord de les garder de côté ou de les effacer.`;
 }
 
 /**
@@ -129,12 +129,12 @@ function CommitStatus({
         </p>
       ) : !result || !result.current ? null : result.commit_status === "same" ? (
         <p className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
-          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />À jour : c’est le dernier commit de la
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />À jour : c’est la dernière version de la
           branche {result.current} sur le serveur.
         </p>
       ) : result.commit_status === "ahead" ? (
         <p className="text-muted-foreground">
-          Ce dépôt contient des commits enregistrés ici qui ne sont pas encore sur le serveur : rien à récupérer.
+          Ce dépôt contient des modifications enregistrées ici qui ne sont pas encore sur le serveur : rien à récupérer.
         </p>
       ) : result.commit_status === "missing" ? (
         <p className="text-amber-700 dark:text-amber-300">
@@ -146,8 +146,8 @@ function CommitStatus({
         <div className="grid gap-2">
           <p className={result.commit_status === "behind" ? "text-amber-700 dark:text-amber-300" : undefined}>
             {result.commit_status === "behind"
-              ? "Un commit plus récent est disponible sur le serveur : "
-              : "Dernier commit de la branche sur le serveur : "}
+              ? "Une version plus récente est disponible sur le serveur : "
+              : "Dernière version de la branche sur le serveur : "}
             <span className="font-mono font-medium">{shortCommit(remote)}</span>.
           </p>
           <div className="flex flex-wrap items-center gap-2">
@@ -425,8 +425,8 @@ export function RepositoryBranchPicker({
         <button
           type="button"
           className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-primary/10 px-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          title={`Un commit plus récent (${shortCommit(check.remote_commit)}) est sur le serveur pour la branche ${current} - cliquer pour le voir et mettre à jour`}
-          aria-label={`Mise à jour disponible pour ${repository.name} : commit ${shortCommit(check.remote_commit)} sur le serveur`}
+          title={`Une version plus récente (${shortCommit(check.remote_commit)}) est sur le serveur pour la branche ${current} - cliquer pour la voir et mettre à jour`}
+          aria-label={`Mise à jour disponible pour ${repository.name} : version ${shortCommit(check.remote_commit)} sur le serveur`}
           onClick={() => changeOpen(true)}
         >
           <ArrowDownToLine className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -461,7 +461,7 @@ export function RepositoryBranchPicker({
             ) : (
               <AffectedDatabases
                 databases={databases}
-                previous={updating ? "l’ancien commit" : "l’ancienne branche"}
+                previous={updating ? "l’ancienne version" : "l’ancienne branche"}
                 update={updateDatabases}
                 onUpdateChange={setUpdateDatabases}
               />
@@ -527,7 +527,7 @@ function TrackedElsewhere({ list }: { list: BranchList }) {
   return (
     <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-200">
       Ces fichiers sont aussi suivis par le dépôt {trackedBy} : après la mise à jour, il les verra modifiés. Ne les
-      enregistre pas (commit) dans ce dépôt sans le vouloir.
+      enregistre pas dans ce dépôt sans le vouloir.
     </p>
   );
 }

@@ -73,7 +73,7 @@ export function AboutDialog({
               />
               <div className="min-w-0 flex-1">
                 <div className="font-semibold">SDK Local Manager</div>
-                <div className="mt-0.5 text-sm text-muted-foreground">Application desktop multi-plateforme</div>
+                <div className="mt-0.5 text-sm text-muted-foreground">Application pour Mac, Windows et Linux</div>
               </div>
               <Button
                 type="button"

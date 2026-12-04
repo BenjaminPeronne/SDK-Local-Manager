@@ -6,6 +6,7 @@ import type { GitLabStatus, StoredRikaCredentials } from "@/lib/desktop";
 import { existingProjectNamed, normalizeProjectName, PROJECT_NAME_MAX_LENGTH } from "@/lib/project-name";
 import type { ProjectCreationPrerequisites } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { Notice } from "@/components/common/notice";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -73,7 +74,7 @@ export function PrerequisiteRow({
             {ready ? (
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
             ) : optional ? null : (
-              <AlertTriangle className="h-4 w-4 text-amber-600" />
+              <AlertTriangle className="h-4 w-4 text-amber-700 dark:text-amber-300" />
             )}
           </div>
           <div className="mt-0.5 break-words text-xs leading-5 text-muted-foreground">{detail}</div>
@@ -255,7 +256,7 @@ export function CreateProjectDialog({
         <DialogHeader className="shrink-0 border-b py-5 pl-5 pr-12 sm:pl-7">
           <DialogTitle className="text-[22px] font-extrabold">Nouveau projet Odoo</DialogTitle>
           <DialogDescription className={guided ? "sr-only" : undefined}>
-            Le gestionnaire prépare Odoo Enterprise, Docker et les modules sans ouvrir de terminal.
+            Le gestionnaire prépare Odoo Enterprise et les modules du client, sans rien à taper.
           </DialogDescription>
           {guided && (
             <ol className="grid grid-cols-3 gap-2 pt-3 text-xs sm:text-sm" aria-label="Étapes de création">
@@ -415,7 +416,7 @@ export function CreateProjectDialog({
                 ) : (
                   <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
                     <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-                      URL SSH du dépôt de modules
+                      Lien du dépôt (copié depuis GitLab, bouton Cloner)
                       <Input
                         value={repositoryUrl}
                         onChange={(event) => setRepositoryUrl(event.target.value)}
@@ -432,7 +433,9 @@ export function CreateProjectDialog({
                     </label>
                   </div>
                 )}
-                <p className="text-xs text-muted-foreground">Recherche dans GitLab Sudokeys ou colle un lien SSH.</p>
+                <p className="text-xs text-muted-foreground">
+                  Recherche dans GitLab Sudokeys ou colle le lien du dépôt.
+                </p>
               </div>
             )}
 
@@ -563,24 +566,25 @@ export function CreateProjectDialog({
                   <span className="block text-xs leading-5 text-muted-foreground">
                     {dockerReady
                       ? "L’accès au projet dans le navigateur sera configuré si nécessaire."
-                      : "Docker n’est pas démarré. Le projet pourra être créé puis démarré plus tard."}
+                      : "Docker Desktop n’est pas lancé. Le projet pourra être créé puis démarré plus tard."}
                   </span>
                 </span>
               </label>
 
               {!prerequisitesReady && (
-                <div className="flex flex-col gap-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/45 dark:text-amber-100 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex min-w-0 items-start gap-2">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>
-                      Pour récupérer les dépôts privés, configure le dossier des projets, Git et ta clé SSH GitLab.
-                    </span>
-                  </div>
-                  <Button size="sm" variant="outline" onClick={() => void onRefreshPrerequisites()}>
-                    <RefreshCcw className="h-4 w-4" />
-                    Revérifier
-                  </Button>
-                </div>
+                <Notice
+                  tone="warning"
+                  icon={AlertTriangle}
+                  title="Préparation incomplète"
+                  actions={
+                    <Button size="sm" variant="outline" onClick={() => void onRefreshPrerequisites()}>
+                      <RefreshCcw className="h-4 w-4" />
+                      Revérifier
+                    </Button>
+                  }
+                >
+                  Pour récupérer les dépôts privés, configure le dossier des projets, Git et ta clé GitLab.
+                </Notice>
               )}
             </div>
           )}

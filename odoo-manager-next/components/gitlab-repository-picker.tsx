@@ -1,7 +1,8 @@
 "use client";
 
-import { CheckCircle2, GitBranch, KeyRound, Loader2, Search } from "lucide-react";
+import { AlertTriangle, CheckCircle2, GitBranch, KeyRound, Loader2, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Notice } from "@/components/common/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,7 +41,7 @@ export function RepositorySourceToggle({
       {(
         [
           ["gitlab", "Rechercher dans GitLab"],
-          ["ssh", "Lien SSH"],
+          ["ssh", "Coller le lien"],
         ] as const
       ).map(([option, label]) => (
         <button
@@ -265,7 +266,7 @@ export function GitLabRepositoryPicker({
             {status?.unreadable
               ? status.reason
               : notice?.expired
-                ? `${notice.text} Remplace-le pour retrouver la recherche de dépôts, ou utilise le lien SSH.`
+                ? `${notice.text} Remplace-le pour retrouver la recherche de dépôts, ou colle le lien du dépôt.`
                 : "Connecte ton compte GitLab pour retrouver tes dépôts et leurs branches sans copier d’URL."}
           </p>
           {onManageAccount && (
@@ -286,16 +287,26 @@ export function GitLabRepositoryPicker({
   return (
     <div className="space-y-3">
       {notice && !notice.expired && (
-        <div className="flex flex-col gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between dark:border-amber-800 dark:bg-amber-950/45 dark:text-amber-100">
-          <p>{notice.text} Remplace-le avant pour garder cette recherche.</p>
-          {onManageAccount && (
-            <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={onManageAccount}>
-              Remplacer le jeton
-            </Button>
-          )}
-        </div>
+        <Notice
+          tone="warning"
+          icon={AlertTriangle}
+          title={notice.text}
+          actions={
+            onManageAccount && (
+              <Button type="button" size="sm" variant="outline" onClick={onManageAccount}>
+                Remplacer le jeton
+              </Button>
+            )
+          }
+        >
+          Remplace-le avant pour garder cette recherche.
+        </Notice>
       )}
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       {!project ? (
         <div className="space-y-2">
           <div className="relative">
@@ -311,7 +322,7 @@ export function GitLabRepositoryPicker({
                   if (found) chooseProject(found);
                 })
               }
-              placeholder="Nom du dépôt, par exemple protex"
+              placeholder="Nom du dépôt, par exemple ventes"
               aria-label="Rechercher un dépôt GitLab"
               role="combobox"
               aria-expanded={Boolean(projects?.length)}

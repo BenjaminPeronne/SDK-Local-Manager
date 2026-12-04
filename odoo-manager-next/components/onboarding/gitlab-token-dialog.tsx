@@ -1,10 +1,11 @@
 "use client";
 
 import { type ReactNode, useState } from "react";
-import { CheckCircle2, ExternalLink, KeyRound, Loader2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ExternalLink, KeyRound, Loader2 } from "lucide-react";
 import { desktopErrorMessage, type GitLabStatus } from "@/lib/desktop";
 import { GITLAB_TOKEN_URL, gitlabTokenDate, gitlabTokenNotice } from "@/lib/gitlab-token";
 import type { Toast } from "@/lib/types";
+import { Notice } from "@/components/common/notice";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -94,8 +95,8 @@ export function GitLabTokenDialog({
         <DialogHeader>
           <DialogTitle>{replacing ? "Remplacer le jeton GitLab" : "Connecter GitLab"}</DialogTitle>
           <DialogDescription>
-            Facultatif : permet de retrouver un dépôt et sa branche par leur nom, au lieu de coller leur lien SSH. Le
-            jeton ne donne qu’un accès en lecture et reste chiffré sur cet ordinateur.
+            Facultatif : permet de retrouver un dépôt et sa branche par leur nom, au lieu de coller leur lien. Le jeton
+            ne donne qu’un accès en lecture et reste chiffré sur cet ordinateur.
           </DialogDescription>
         </DialogHeader>
 
@@ -121,11 +122,7 @@ export function GitLabTokenDialog({
           </div>
         ) : (
           <div className="space-y-4">
-            {warning && (
-              <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/45 dark:text-amber-100">
-                {warning}
-              </p>
-            )}
+            {warning && <Notice tone="warning" icon={AlertTriangle} title={warning} />}
             <ol className="space-y-3">
               <Step number={1} title="Ouvre la page des jetons sur GitLab">
                 <p className="text-xs leading-5 text-muted-foreground">
@@ -165,6 +162,8 @@ export function GitLabTokenDialog({
                     onChange={(event) => setToken(event.target.value)}
                     placeholder="glpat-…"
                     aria-label="Jeton personnel GitLab"
+                    aria-invalid={Boolean(error)}
+                    aria-describedby={error ? "gitlab-token-error" : undefined}
                     autoFocus
                   />
                   <Button type="submit" className="shrink-0" disabled={checking || !token.trim()}>
@@ -172,12 +171,16 @@ export function GitLabTokenDialog({
                     Vérifier et activer
                   </Button>
                 </form>
-                {error && <p className="text-xs text-destructive">{error}</p>}
+                {error && (
+                  <p id="gitlab-token-error" role="alert" className="text-xs text-destructive">
+                    {error}
+                  </p>
+                )}
               </Step>
             </ol>
             <p className="text-xs leading-5 text-muted-foreground">
               Sans jeton, tout le gestionnaire fonctionne : seule la recherche de dépôts par leur nom est désactivée, et
-              le lien SSH reste disponible.
+              tu peux toujours coller le lien du dépôt.
             </p>
           </div>
         )}

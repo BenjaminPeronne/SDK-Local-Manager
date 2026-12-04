@@ -25,7 +25,14 @@ import type { DependencyReport, Job, ModuleSourcesResult } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { REFINED_IDENTIFIER } from "@/components/common/refined-layout";
 
 /** Résumé en une phrase, repris par le bandeau de l'onglet Bases. */
@@ -105,7 +112,7 @@ function ModuleSourcesPanel({
   const failures = result?.failures ?? [];
   const missingBranch = result?.missing_branch ?? [];
   let status: ReactNode =
-    "Cherche-les dans les dépôts GitLab déjà utilisés par tes projets : ceux qui y sont s’importent ensuite en un clic.";
+    "Cherche-les dans les dépôts de code déjà utilisés par tes projets : ceux qui y sont s’importent ensuite en un clic.";
   if (running) {
     status = (
       <>
@@ -206,7 +213,7 @@ function ModuleSourcesPanel({
           {plan.absent.length > 0 && (
             <Disclosure title={`Introuvables dans tes dépôts (${plan.absent.length})`}>
               <span>
-                Si tu connais leur dépôt, ajoute-les avec « Importer depuis un dépôt Git », en bas de cette fenêtre.
+                Si tu connais leur dépôt, ajoute-les avec « Importer depuis un dépôt de code », en bas de cette fenêtre.
               </span>
               <ModuleChips names={plan.absent} tone="neutral" />
             </Disclosure>
@@ -288,8 +295,8 @@ export function DependenciesDialog({
         <DialogHeader>
           <DialogTitle>Modules manquants de {database || "la base"}</DialogTitle>
           <DialogDescription>
-            Certains modules utilisés par cette base ne sont pas dans le projet. Ajoute-les depuis leur dépôt Git pour
-            que tout fonctionne.
+            Certains modules utilisés par cette base ne sont pas dans le projet. Ajoute-les depuis leur dépôt de code
+            pour que tout fonctionne.
           </DialogDescription>
         </DialogHeader>
 
@@ -409,7 +416,10 @@ export function DependenciesDialog({
           </div>
         )}
 
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <DialogFooter>
+          <Button variant="outline" className="sm:mr-auto" onClick={() => onOpenChange(false)}>
+            Fermer
+          </Button>
           <Button variant="ghost" disabled={loading} onClick={onRefresh}>
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCcw className="h-4 w-4" />}
             Actualiser
@@ -422,11 +432,11 @@ export function DependenciesDialog({
               </Button>
               <Button onClick={() => onImportRepository(missingNames)}>
                 <GitBranch className="h-4 w-4" />
-                Importer depuis un dépôt Git
+                Importer depuis un dépôt de code
               </Button>
             </>
           )}
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

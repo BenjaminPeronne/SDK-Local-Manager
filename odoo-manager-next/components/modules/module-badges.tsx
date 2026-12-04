@@ -78,10 +78,15 @@ const MODULE_STATE_BADGES: Record<string, { label: string; variant: BadgeProps["
   disponible: { label: "Disponible", variant: "secondary" },
 };
 
+/** État d'un module dit en mots simples ; un état inconnu reste tel quel plutôt que de disparaître. */
+export function moduleStateLabel(state: string) {
+  return MODULE_STATE_BADGES[state]?.label ?? (state || "inconnu");
+}
+
 export function ModuleStateBadge({ state }: { state: string }) {
   const badge = MODULE_STATE_BADGES[state] ?? { label: state || "-", variant: "secondary" };
   return (
-    <Badge className="shrink-0" variant={badge.variant} title={`État Odoo : ${state || "inconnu"}`}>
+    <Badge className="shrink-0" variant={badge.variant} title={`État dans Odoo : ${moduleStateLabel(state)}`}>
       {badge.label}
     </Badge>
   );

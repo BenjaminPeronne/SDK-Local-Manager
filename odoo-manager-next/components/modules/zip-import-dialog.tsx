@@ -282,7 +282,7 @@ export function ZipImportDialog({
             <span>
               <span className="block font-medium">Remplacer les modules existants</span>
               <span className="block text-xs text-muted-foreground">
-                L’ancien dossier ou lien est sauvegardé dans `.odoo_manager_backups` avant remplacement.
+                Un module déjà présent dans le projet est remplacé. L’ancienne version est sauvegardée.
               </span>
             </span>
           </label>
@@ -292,7 +292,7 @@ export function ZipImportDialog({
             </Button>
             <Button onClick={importZip} disabled={loading || inspectingZip || !selectedZipModules.size}>
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileArchive className="h-4 w-4" />}
-              Importer {selectedZipModules.size || ""} module(s)
+              {selectedZipModules.size > 1 ? `Importer ${selectedZipModules.size} modules` : "Importer le module"}
             </Button>
           </DialogFooter>
         </div>

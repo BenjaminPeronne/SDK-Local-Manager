@@ -2,7 +2,14 @@
 
 import { Archive, Loader2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 /** Choix envoyé au serveur (voir LOCAL_CHANGES_CHOICES) : mettre de côté ou effacer. */
 export type LocalChangesChoice = "stash" | "discard";
@@ -27,7 +34,7 @@ export function LocalChangesDialog({
   onChoose: (choice: LocalChangesChoice) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => !submitting && onOpenChange(next)}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Des fichiers ont été modifiés dans {repositoryName}</DialogTitle>
@@ -46,60 +53,45 @@ export function LocalChangesDialog({
             ))}
           </ul>
         </details>
-        <div className="grid gap-2">
-          <ChoiceButton
-            icon={<Archive className="h-5 w-5 text-primary" />}
-            title="Les garder de côté (conseillé)"
-            text="Tes changements sont rangés à part, rien n’est perdu : tu pourras les récupérer plus tard."
-            disabled={submitting}
-            onClick={() => onChoose("stash")}
-          />
-          <ChoiceButton
-            icon={<Trash2 className="h-5 w-5 text-destructive" />}
-            title="Les effacer"
-            text="Les fichiers reviennent à leur dernière version enregistrée. Tes changements seront perdus pour de bon."
-            disabled={submitting}
-            onClick={() => onChoose("discard")}
-          />
-        </div>
-        <div className="flex justify-end">
-          <Button variant="outline" disabled={submitting} onClick={() => onOpenChange(false)}>
-            {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+        <ul className="grid gap-2 text-sm">
+          <li className="flex items-start gap-3">
+            <Archive className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <span>
+              <span className="font-medium">Les garder de côté (conseillé) :</span>{" "}
+              <span className="text-muted-foreground">
+                tes changements sont rangés à part, rien n’est perdu : tu pourras les récupérer plus tard.
+              </span>
+            </span>
+          </li>
+          <li className="flex items-start gap-3">
+            <Trash2 className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
+            <span>
+              <span className="font-medium">Les effacer :</span>{" "}
+              <span className="text-muted-foreground">
+                les fichiers reviennent à leur dernière version enregistrée. Tes changements seront perdus pour de bon.
+              </span>
+            </span>
+          </li>
+        </ul>
+        <DialogFooter>
+          <Button variant="outline" className="sm:mr-auto" disabled={submitting} onClick={() => onOpenChange(false)}>
             Annuler
           </Button>
-        </div>
+          <Button
+            variant="outline"
+            className="text-destructive"
+            disabled={submitting}
+            onClick={() => onChoose("discard")}
+          >
+            <Trash2 className="h-4 w-4" />
+            Les effacer
+          </Button>
+          <Button data-dialog-submit disabled={submitting} onClick={() => onChoose("stash")}>
+            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Archive className="h-4 w-4" />}
+            {submitting ? "En cours…" : "Les garder de côté"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function ChoiceButton({
-  icon,
-  title,
-  text,
-  disabled,
-  onClick,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  text: string;
-  disabled: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className="flex items-start gap-3 rounded-md border p-3 text-left transition-colors hover:border-primary/50 hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-    >
-      <span className="mt-0.5 shrink-0" aria-hidden="true">
-        {icon}
-      </span>
-      <span className="grid gap-0.5">
-        <span className="text-sm font-medium">{title}</span>
-        <span className="text-sm text-muted-foreground">{text}</span>
-      </span>
-    </button>
   );
 }

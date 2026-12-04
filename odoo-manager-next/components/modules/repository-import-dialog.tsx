@@ -266,7 +266,7 @@ export function RepositoryImportDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-w-3xl flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="border-b px-6 pb-4 pt-6">
-          <DialogTitle>Importer des modules depuis Git</DialogTitle>
+          <DialogTitle>Importer des modules depuis un dépôt de code</DialogTitle>
           <DialogDescription>
             Le code est copié dans {selectedProject?.name}. Un module absent est ajouté, une copie déjà gérée est mise à
             jour.
@@ -297,7 +297,7 @@ export function RepositoryImportDialog({
             ) : (
               <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
                 <label className="grid gap-1.5 text-sm font-medium">
-                  URL SSH du dépôt
+                  Lien du dépôt (copié depuis GitLab, bouton Cloner)
                   <Input
                     value={repositoryUrl}
                     onChange={(event) => setRepositoryUrl(event.target.value)}
@@ -312,7 +312,7 @@ export function RepositoryImportDialog({
                   )}
                 </label>
                 <label className="grid content-start gap-1.5 text-sm font-medium">
-                  Branche ou tag
+                  Version (branche)
                   <Input
                     value={repositoryBranch}
                     onChange={(event) => setRepositoryBranch(event.target.value)}
@@ -324,13 +324,13 @@ export function RepositoryImportDialog({
             )}
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
               <KeyRound className="h-3.5 w-3.5" />
-              Accès par la clé SSH de cet ordinateur, sans jeton stocké.
+              Accès par la clé de connexion de cet ordinateur, aucun mot de passe enregistré.
               <button
                 type="button"
                 className="font-medium text-primary underline-offset-2 hover:underline"
                 onClick={() => openSshAssistant()}
               >
-                Gérer la clé SSH
+                Gérer la clé de connexion
               </button>
             </p>
           </section>

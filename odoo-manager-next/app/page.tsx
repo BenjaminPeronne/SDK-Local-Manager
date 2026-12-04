@@ -131,6 +131,8 @@ import localIcon from "./local-icon.png";
 
 // Au-delà, les plus anciennes lignes du suivi en direct sont oubliées : la mémoire et le rendu restent constants.
 const LIVE_LOG_MAX_LINES = 2000;
+// Le journal en direct redessine toute la page : 4 fois par seconde suffit à le suivre des yeux.
+const LIVE_LOG_RENDER_MS = 250;
 
 export default function Home() {
   const [addonLinks, setAddonLinks] = useState<AddonLinksStatus | null>(null);
@@ -168,6 +170,8 @@ export default function Home() {
   const [diskEncryption, setDiskEncryption] = useState<DiskEncryption | null>(null);
   // Base dont l'échéance est en cours de report, sous la forme `projet/base`.
   const [extendingRetention, setExtendingRetention] = useState("");
+  // Erreur masquée par l'utilisateur : le bandeau revient seulement si le message change.
+  const [dismissedError, setDismissedError] = useState("");
 
   const [selectedDb, setSelectedDb] = useState("");
   // Base choisie pour chaque projet pendant la session : un rafraîchissement, une sonde Postgres
@@ -361,7 +365,7 @@ export default function Home() {
   const stopLiveLogStream = useCallback(() => {
     logStreamRef.current?.close();
     logStreamRef.current = null;
-    if (logStreamFrameRef.current !== null) window.cancelAnimationFrame(logStreamFrameRef.current);
+    if (logStreamFrameRef.current !== null) window.clearTimeout(logStreamFrameRef.current);
     logStreamFrameRef.current = null;
   }, []);
 
@@ -601,7 +605,7 @@ export default function Home() {
 
   useEffect(() => {
     const completionKey = jobs
-      .filter((job) => job.project === selectedProject?.name && job.status !== "running")
+      .filter((job) => job.project === selectedProject?.name && !isJobUnfinished(job))
       .map((job) => `${job.id}:${job.status}:${job.finished_at || ""}`)
       .join("|");
     if (!completionKey || completionKey === lastSynchronizedJobCompletion.current) return;
@@ -811,7 +815,7 @@ export default function Home() {
     refreshModules();
   }, [refreshModules]);
 
-  async function createJob(action: string, payload: Record<string, unknown> = {}) {
+  async function createJob(action: string, payload: Record<string, unknown> = {}, launchedMessage?: string) {
     const useGlobalLoading = action !== "repository_modules" && action !== "module_sources";
     if (useGlobalLoading) setLoading(true);
     void requestTaskNotificationPermission().catch(() => {
@@ -831,7 +835,9 @@ export default function Home() {
           `Action en attente : ${result.job.title}${result.job.waiting_for ? ` (${result.job.waiting_for.toLowerCase()})` : ""}. Elle démarrera automatiquement.`,
         );
       } else {
-        pushToast("success", `Action lancée : ${result.job.title}`);
+        pushToast("success", launchedMessage || `Action lancée : ${result.job.title}`, {
+          action: launchedMessage ? { label: "Voir dans Activité", onClick: () => setActiveTab("logs") } : undefined,
+        });
       }
       void refreshJobs();
       return result.job;
@@ -1278,12 +1284,12 @@ export default function Home() {
       lines.push(line);
       if (lines.length > LIVE_LOG_MAX_LINES) lines.splice(0, lines.length - LIVE_LOG_MAX_LINES);
       logStreamLinesRef.current = lines;
-      // Une rafale de lignes ne redessine la sortie qu'une fois par image.
+      // Une rafale de lignes ne redessine la sortie qu'une fois par intervalle.
       if (logStreamFrameRef.current !== null) return;
-      logStreamFrameRef.current = window.requestAnimationFrame(() => {
+      logStreamFrameRef.current = window.setTimeout(() => {
         logStreamFrameRef.current = null;
         renderLines();
-      });
+      }, LIVE_LOG_RENDER_MS);
     });
     source.addEventListener("log_end", () => {
       if (logStreamRef.current !== source) return;
@@ -1409,7 +1415,11 @@ export default function Home() {
   async function regenerateOdooAssets() {
     const db = selectedDatabaseOrNotify("la régénération des ressources d’affichage");
     if (!db || !selectedProject) return;
-    await createJob("regenerate_assets", { project: selectedProject.name, db });
+    await createJob(
+      "regenerate_assets",
+      { project: selectedProject.name, db },
+      "Régénération lancée : Odoo s’arrête quelques secondes, recharge sa page une fois terminée. Suivi dans Activité.",
+    );
   }
 
   function requestDeleteCode(moduleNames: string[]) {
@@ -1860,8 +1870,13 @@ export default function Home() {
                   selectedProjectOnline={selectedProjectOnline}
                 />
               )}
-              {error && (
-                <Notice tone="danger" icon={AlertTriangle} title="L’action a échoué">
+              {error && error !== dismissedError && (
+                <Notice
+                  tone="danger"
+                  icon={AlertTriangle}
+                  title="L’action a échoué"
+                  onDismiss={() => setDismissedError(error)}
+                >
                   {error}
                 </Notice>
               )}

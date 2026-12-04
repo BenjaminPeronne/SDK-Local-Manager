@@ -9,7 +9,14 @@ import type { Job, Project, SocleCatalog, SocleInstallPlan } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { PlanModuleChips } from "@/components/modules/module-badges";
 
@@ -281,19 +288,29 @@ export function SocleDialog({
               </div>
             ) : null}
           </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Button variant="outline" disabled={!selectedProject || loading} onClick={repairEnterpriseLinks}>
+          <DialogFooter>
+            {/* Dépannage rare : discret, il ne doit pas rivaliser avec l'installation. */}
+            <Button
+              variant="ghost"
+              className="sm:mr-auto"
+              disabled={!selectedProject || loading}
+              onClick={repairEnterpriseLinks}
+            >
               <RefreshCcw className="h-4 w-4" />
               Réparer les liens vers les modules Enterprise
             </Button>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Annuler
+            </Button>
             <Button
+              data-dialog-submit
               disabled={!selectedDb || loading || !soclePresetsToInstall.length || loadingSoclePlan || soclePlanBlocked}
               onClick={installSelectedSocle}
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Boxes className="h-4 w-4" />}
               Installer la sélection{soclePlan && soclePresetsToInstall.length ? ` (${soclePlan.total} modules)` : ""}
             </Button>
-          </div>
+          </DialogFooter>
         </div>
       </DialogContent>
     </Dialog>

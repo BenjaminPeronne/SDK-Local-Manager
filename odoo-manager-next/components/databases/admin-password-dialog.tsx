@@ -1,11 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { KeyRound } from "lucide-react";
+import { KeyRound, TriangleAlert } from "lucide-react";
 import type { Job, Project } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/common/notice";
+import { DefaultPasswordInput } from "@/components/common/default-password-input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { DEFAULT_ADMIN_PASSWORD } from "@/lib/odoo-defaults";
 
 type AdminPasswordDialogProps = {
@@ -30,48 +38,60 @@ export function AdminPasswordDialog({
   selectedProject,
 }: AdminPasswordDialogProps) {
   const [adminPassword, setAdminPassword] = useState(DEFAULT_ADMIN_PASSWORD);
+  const [submitting, setSubmitting] = useState(false);
   async function confirmAdminPasswordReset() {
     const db = selectedDatabaseOrNotify("la réinitialisation du mot de passe admin");
     if (!db || !selectedProject || !adminPassword.trim()) return;
-    const job = await createJob("reset_admin_password", { project: selectedProject.name, db, password: adminPassword });
-    if (job) onOpenChange(false);
+    // Un second clic pendant l'envoi relancerait la même modification.
+    setSubmitting(true);
+    try {
+      const job = await createJob("reset_admin_password", {
+        project: selectedProject.name,
+        db,
+        password: adminPassword,
+      });
+      if (job) onOpenChange(false);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => !submitting && onOpenChange(next)}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Mot de passe administrateur · {selectedDb || "base"}</DialogTitle>
+          <DialogTitle>Modifier le mot de passe administrateur · {selectedDb || "base"}</DialogTitle>
           <DialogDescription>
-            Remplace le mot de passe de l’utilisateur <code className="text-xs">base.user_admin</code> et le réactive si
-            besoin. Odoo sera arrêté brièvement. L’identifiant de connexion est affiché dans le journal de l’action.
+            Remplace le mot de passe du compte administrateur et le réactive si besoin. Odoo sera arrêté brièvement.
+            L’identifiant de connexion est affiché dans le journal de l’action.
           </DialogDescription>
         </DialogHeader>
-        <label className="block space-y-2 text-sm">
-          <span>Nouveau mot de passe</span>
-          <Input
+        <label className="grid gap-1.5 text-sm font-medium">
+          Nouveau mot de passe
+          <DefaultPasswordInput
             value={adminPassword}
-            autoComplete="off"
-            maxLength={128}
-            onChange={(event) => setAdminPassword(event.target.value)}
+            onChange={setAdminPassword}
+            defaultValue={DEFAULT_ADMIN_PASSWORD}
+            defaultHint="Mot de passe habituel des bases locales."
+            disabled={submitting}
           />
         </label>
-        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/45 dark:text-amber-100">
-          À utiliser uniquement sur une copie locale ou une base de test.
-        </div>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+        <Notice tone="warning" icon={TriangleAlert} title="Ce qui sera perdu">
+          L’ancien mot de passe administrateur. À utiliser uniquement sur une copie locale ou une base de test.
+        </Notice>
+        <DialogFooter>
+          <Button variant="outline" disabled={submitting} onClick={() => onOpenChange(false)}>
             Annuler
           </Button>
           <Button
             data-dialog-submit
-            disabled={!canUseDb || loading || !adminPassword.trim()}
+            disabled={!canUseDb || loading || submitting || !adminPassword.trim()}
             onClick={confirmAdminPasswordReset}
           >
             <KeyRound className="h-4 w-4" />
-            Réinitialiser
+            {submitting ? "Modification…" : "Modifier le mot de passe"}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

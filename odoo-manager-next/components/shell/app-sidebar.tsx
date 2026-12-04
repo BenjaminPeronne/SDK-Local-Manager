@@ -405,8 +405,8 @@ export function AppSidebar({
                 tone="database"
                 label={
                   databaseCount === null
-                    ? "PostgreSQL allumé"
-                    : `PostgreSQL allumé · ${databaseCount} base${databaseCount === 1 ? "" : "s"}`
+                    ? "Bases allumées"
+                    : `Bases allumées · ${databaseCount} base${databaseCount === 1 ? "" : "s"}`
                 }
               >
                 <Database className="h-3.5 w-3.5" aria-hidden="true" />
@@ -745,9 +745,14 @@ export function AppSidebar({
                     aria-label={`Supprimer la section ${section.name}`}
                     onClick={() => {
                       saveSections(sections.filter((item) => item.id !== section.id));
+                      // shortcut: « Annuler » reprend les préférences d'avant la suppression ; un favori ou une
+                      // section changés entre-temps seraient perdus. Passer par un ref si ça gêne.
                       pushToast(
                         "info",
                         `Section ${section.name} supprimée : ses projets sont dans « Autres projets ».`,
+                        {
+                          action: { label: "Annuler", onClick: () => saveSections(sections) },
+                        },
                       );
                     }}
                   >
@@ -810,7 +815,7 @@ export function AppSidebar({
 const STATUS_CHIP_TONES = {
   // Violet d'Odoo (#714B67), éclairci en mode sombre pour rester lisible sur fond foncé.
   odoo: "bg-[#714B67]/12 text-[#714B67] ring-[#714B67]/30 dark:bg-[#C49BBB]/15 dark:text-[#D8B4CF] dark:ring-[#C49BBB]/35",
-  warn: "bg-amber-500/15 text-amber-600 ring-amber-500/30 dark:text-amber-400",
+  warn: "bg-amber-500/15 text-amber-700 ring-amber-500/30 dark:text-amber-400",
   database: "bg-emerald-500/15 text-emerald-700 ring-emerald-500/30 dark:text-emerald-400",
 };
 

@@ -16,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { DefaultPasswordInput } from "@/components/common/default-password-input";
 import { DEFAULT_MASTER_PASSWORD } from "@/lib/odoo-defaults";
+import { databaseNameError } from "@/lib/database-name";
 import { SimplifiedNeutralizationNotice } from "@/components/databases/simplified-neutralization-notice";
 
 export type DuplicateDatabasePayload = { newName: string; masterPwd: string; neutralize: boolean };
@@ -83,7 +84,11 @@ function DuplicateDatabaseForm({
   const [submitting, setSubmitting] = useState(false);
 
   const trimmedName = newName.trim();
-  const nameTaken = existingDatabases.includes(trimmedName);
+  // Même contrôle que Créer et Restaurer, sur le nom tel qu'il sera envoyé.
+  const nameError =
+    trimmedName && trimmedName === database
+      ? "Choisis un nom différent de la base d’origine."
+      : databaseNameError(trimmedName, existingDatabases);
 
   return (
     <>
@@ -95,9 +100,19 @@ function DuplicateDatabaseForm({
             onChange={(event) => setNewName(event.target.value)}
             placeholder="client_recette"
             autoComplete="off"
-            aria-invalid={nameTaken}
+            aria-invalid={Boolean(trimmedName && nameError)}
+            aria-describedby="duplicate-db-name-hint"
           />
-          {nameTaken && <span className="text-xs font-normal text-destructive">Cette base existe déjà.</span>}
+          <span
+            id="duplicate-db-name-hint"
+            className={
+              trimmedName && nameError
+                ? "text-xs font-normal text-destructive"
+                : "text-xs font-normal text-muted-foreground"
+            }
+          >
+            {trimmedName && nameError ? nameError : "63 octets maximum, sans barre oblique ni espaces aux extrémités."}
+          </span>
         </label>
         <label className="grid gap-1.5 text-sm font-medium">
           Mot de passe maître du projet
@@ -127,9 +142,7 @@ function DuplicateDatabaseForm({
         </Button>
         <Button
           data-dialog-submit
-          disabled={
-            disabled || submitting || !database || !trimmedName || trimmedName === database || nameTaken || !masterPwd
-          }
+          disabled={disabled || submitting || !database || Boolean(nameError) || !masterPwd}
           onClick={async () => {
             // Un double clic lançait deux copies de la même base.
             setSubmitting(true);

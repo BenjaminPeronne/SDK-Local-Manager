@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 
-// L'orange est la couleur par défaut des dossiers : sans valeur enregistrée, la section reste orange.
+// L'orange est la couleur par défaut des sections : sans valeur enregistrée, la section reste orange.
 const DEFAULT_FOLDER_COLOR = "#df752c";
 const FOLDER_COLORS = [
   { label: "Orange", value: undefined },
@@ -85,12 +85,14 @@ export function ProjectSectionDialog({
           />
         </label>
         <fieldset className="space-y-3">
-          <legend className="mb-1 text-sm font-medium">Couleur du dossier</legend>
+          <legend className="mb-1 text-sm font-medium">Couleur de la section</legend>
           <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2">
             <Folder className="h-5 w-5 shrink-0 text-primary" style={{ color }} aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate text-sm font-semibold">{name.trim() || "Aperçu du dossier"}</span>
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold">
+              {name.trim() || "Aperçu de la section"}
+            </span>
           </div>
-          <div className="grid grid-cols-9 gap-2" role="group" aria-label="Palette du dossier">
+          <div className="grid grid-cols-9 gap-2" role="group" aria-label="Palette de la section">
             {FOLDER_COLORS.map(({ label, value }) => (
               <button
                 type="button"

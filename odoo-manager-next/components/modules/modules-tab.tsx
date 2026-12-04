@@ -6,7 +6,9 @@ import {
   type SetStateAction,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { DropdownMenu, SegmentedControl } from "@radix-ui/themes";
@@ -61,6 +63,7 @@ import {
 } from "@/components/modules/module-repository-groups";
 import { ModuleRow, type ModuleRowActions } from "@/components/modules/module-row";
 import { ModuleSelectionBar, type ModuleSelectionBarProps } from "@/components/modules/module-selection-bar";
+import { RestoreRepositoryVersionsDialog } from "@/components/modules/restore-repository-versions-dialog";
 
 type ModulesTabProps = {
   canUseDb: boolean;
@@ -199,34 +202,34 @@ export function ModulesTab({
     [setSelectedModules],
   );
   const projectName = selectedProject?.name;
+  // Modules dont le retour à la version du dépôt attend une confirmation.
+  const [pendingRestore, setPendingRestore] = useState<string[]>([]);
   const setModuleStatus = moduleFilters.setStatus;
+  // La page recrée ces fonctions à chaque rendu : lues par une ref, elles ne redessinent pas toutes les lignes.
+  const latestHandlers = useRef({ createJob, requestDeleteCode, requestTranslationReset, requestUninstall });
+  useLayoutEffect(() => {
+    latestHandlers.current = { createJob, requestDeleteCode, requestTranslationReset, requestUninstall };
+  });
   const rowActions = useMemo<ModuleRowActions>(
     () => ({
       canUseDb,
       installModule: (name) =>
-        void createJob("install_module", { project: projectName, db: selectedDb, modules: name }),
-      updateModule: (name) => void createJob("update_module", { project: projectName, db: selectedDb, modules: name }),
+        void latestHandlers.current.createJob("install_module", {
+          project: projectName,
+          db: selectedDb,
+          modules: name,
+        }),
+      updateModule: (name) =>
+        void latestHandlers.current.createJob("update_module", { project: projectName, db: selectedDb, modules: name }),
       showUpdates: () => setModuleStatus("to upgrade"),
-      requestDeleteCode,
-      requestTranslationReset,
-      requestUninstall,
-      restoreRepositoryVersions: (names) =>
-        void createJob("restore_module_source", { project: projectName, modules: names.join(",") }),
+      requestDeleteCode: (...args) => latestHandlers.current.requestDeleteCode(...args),
+      requestTranslationReset: (...args) => latestHandlers.current.requestTranslationReset(...args),
+      requestUninstall: (...args) => latestHandlers.current.requestUninstall(...args),
+      restoreRepositoryVersions: setPendingRestore,
       toggleFromRow: toggleModuleFromRow,
       toggleSelection: toggleModuleSelection,
     }),
-    [
-      canUseDb,
-      createJob,
-      projectName,
-      requestDeleteCode,
-      requestTranslationReset,
-      requestUninstall,
-      selectedDb,
-      setModuleStatus,
-      toggleModuleFromRow,
-      toggleModuleSelection,
-    ],
+    [canUseDb, projectName, selectedDb, setModuleStatus, setPendingRestore, toggleModuleFromRow, toggleModuleSelection],
   );
   const repositoryView = moduleFilters.view === "repository";
   // Sur tous les modules du projet, filtres compris ou non : l'action ne dépend pas de ce qui est affiché.
@@ -250,6 +253,7 @@ export function ModulesTab({
     folding: {},
   });
   const folding = repositoryFolding.search === searchKey ? repositoryFolding.folding : {};
+  const repositoryCount = repositoryGroups.filter((group) => group.repository).length;
   const expandedGroups = repositoryGroups.filter((group) => groupExpanded(group, folding, searchKey !== "")).length;
   function foldGroup(groupId: string, expanded: boolean) {
     setRepositoryFolding((current) => ({
@@ -290,7 +294,7 @@ export function ModulesTab({
         <DropdownMenu.Content align="end" className="min-w-64">
           <DropdownMenu.Item disabled={loading} onSelect={openRepositoryImport}>
             <CloudDownload className="h-4 w-4" />
-            Depuis un dépôt Git (SSH)
+            Depuis un dépôt de code
           </DropdownMenu.Item>
           <DropdownMenu.Item onSelect={openZipImport}>
             <FileArchive className="h-4 w-4" />
@@ -500,7 +504,7 @@ export function ModulesTab({
         // Compteur court et boutons en icônes : la ligne reste à côté des pastilles sur un petit écran.
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <span className="mr-1 text-xs text-muted-foreground">
-            {repositoryGroups.filter((group) => group.repository).length} dépôt(s)
+            {repositoryCount} dépôt{repositoryCount > 1 ? "s" : ""}
           </span>
           <Button
             type="button"
@@ -535,7 +539,7 @@ export function ModulesTab({
       <span className="text-muted-foreground">
         {Math.min((moduleFilters.page - 1) * MODULES_PER_PAGE + 1, moduleFilters.filtered.length)}–
         {Math.min(moduleFilters.page * MODULES_PER_PAGE, moduleFilters.filtered.length)} sur{" "}
-        {moduleFilters.filtered.length} module(s)
+        {moduleFilters.filtered.length} module{moduleFilters.filtered.length > 1 ? "s" : ""}
       </span>
       <div className="flex items-center gap-2">
         <Button
@@ -575,7 +579,7 @@ export function ModulesTab({
       </span>
       {!loadingModules && moduleFilters.active && (
         <Button type="button" size="sm" variant="outline" onClick={moduleFilters.reset}>
-          Réinitialiser les filtres
+          Effacer les filtres
         </Button>
       )}
     </div>
@@ -672,6 +676,17 @@ export function ModulesTab({
           Haut de page
         </Button>
       )}
+      <RestoreRepositoryVersionsDialog
+        modules={pendingRestore}
+        onCancel={() => setPendingRestore([])}
+        onSubmit={async () => {
+          const job = await createJob("restore_module_source", {
+            project: projectName,
+            modules: pendingRestore.join(","),
+          });
+          if (job) setPendingRestore([]);
+        }}
+      />
     </TabsContent>
   );
 }

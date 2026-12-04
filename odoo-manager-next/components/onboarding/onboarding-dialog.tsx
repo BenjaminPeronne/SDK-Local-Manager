@@ -64,11 +64,11 @@ export function OnboardingDialog({
       pushToast(
         "success",
         result?.alreadyPresent
-          ? `La clé ${result.key} est déjà en place dans l’environnement Linux.`
-          : `Clé ${result?.key || "SSH"} copiée dans l’environnement Linux.`,
+          ? "La clé GitLab est déjà en place dans l’environnement Linux."
+          : "Clé GitLab copiée dans l’environnement Linux.",
       );
     } catch (err) {
-      pushToast("error", desktopErrorMessage(err, "Impossible de copier la clé SSH."));
+      pushToast("error", desktopErrorMessage(err, "Impossible de copier la clé GitLab."));
     } finally {
       // L'assistant a pu être ouvert avant un autre changement : son état est relu dans tous les cas.
       await loadCreationPrerequisites();
@@ -139,7 +139,7 @@ export function OnboardingDialog({
             <PrerequisiteRow
               ready={Boolean(creationPrerequisites?.ssh_key_present)}
               icon={KeyRound}
-              title="Clé SSH GitLab"
+              title="Clé GitLab"
               detail={
                 creationPrerequisites?.ssh_key_present
                   ? `${creationPrerequisites.ssh_keys.join(", ")}${creationPrerequisites.tool_environment ? ` · ${creationPrerequisites.tool_environment}` : ""}`
@@ -152,7 +152,7 @@ export function OnboardingDialog({
                       <Button
                         size="sm"
                         variant="outline"
-                        title="Copie la clé GitLab déjà déclarée de %USERPROFILE%\.ssh dans l’environnement Linux. Elle ne quitte pas ce poste."
+                        title="Copie la clé GitLab déjà déclarée sous Windows dans l’environnement Linux. Elle ne quitte pas ce poste."
                         onClick={requestSshKeyImport}
                       >
                         <KeyRound className="h-4 w-4" />
@@ -229,7 +229,7 @@ export function OnboardingDialog({
         {loadingCreationPrerequisites && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
-            Vérification de Git et de la clé SSH…
+            Vérification de Git et de la clé GitLab…
           </div>
         )}
         <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">

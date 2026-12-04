@@ -234,6 +234,13 @@ export function ModuleRepositoryGroups({
                 <span className="shrink-0 whitespace-nowrap pt-1 text-xs tabular-nums text-muted-foreground">
                   {group.modules.length} module{group.modules.length > 1 ? "s" : ""} · {group.installed} installé
                   {group.installed > 1 ? "s" : ""}
+                  {/* Dépôt replié : sans ce rappel, cocher l'en-tête ne montrait rien de ce qui était coché. */}
+                  {!expanded && selectedCount > 0 && (
+                    <span className="font-medium text-primary">
+                      {" "}
+                      · {selectedCount} coché{selectedCount > 1 ? "s" : ""}
+                    </span>
+                  )}
                 </span>
                 {webUrl && (
                   <Button

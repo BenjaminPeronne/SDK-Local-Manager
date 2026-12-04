@@ -134,7 +134,7 @@ export function ProjectHeader({
     );
     // Docker trop lent pour répondre : l'ouverture est tentée, comme avant la vérification.
     if (state.odoo_server === "running" || state.odoo_server === "unknown") return "ready";
-    pushToast("info", "Le serveur Odoo ne tourne pas dans son conteneur : il est relancé avant l'ouverture.");
+    pushToast("info", "Odoo était en pause : il redémarre avant de s'ouvrir.");
     const job = await createJob("start_project", { project: project.name });
     if (!job) return "failed";
     schedule(refreshOverview, 1800);
@@ -169,7 +169,7 @@ export function ProjectHeader({
       pushToast(
         "success",
         debug
-          ? "La base Odoo a été ouverte en mode debug dans le navigateur."
+          ? "La base Odoo a été ouverte en mode développeur dans le navigateur."
           : "La base Odoo a été ouverte dans le navigateur.",
       );
     } catch (err) {
@@ -311,7 +311,7 @@ export function ProjectHeader({
             !selectedProjectOnline
               ? "Démarre le projet pour ouvrir Odoo."
               : selectedOdooServerStopped
-                ? "Le serveur Odoo ne tourne pas : il sera relancé avant l'ouverture."
+                ? "Odoo est en pause : il sera relancé avant l'ouverture."
                 : undefined
           }
         >

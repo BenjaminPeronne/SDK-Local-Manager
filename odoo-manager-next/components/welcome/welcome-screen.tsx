@@ -125,7 +125,7 @@ export function WelcomeScreen({
         </h3>
         <div className="divide-y rounded-lg border bg-card">
           <WelcomeStatus
-            title="Docker"
+            title="Docker Desktop"
             ready={docker.state === "ready"}
             busy={docker.state === "starting" || docker.state === "checking"}
             pendingLabel={DOCKER_LABELS[docker.state]}
@@ -186,7 +186,9 @@ export function WelcomeScreen({
       </div>
 
       {hasProjects && (
-        <p className="mt-6 text-xs text-muted-foreground">Échap ramène à cet écran depuis un projet éteint.</p>
+        <p className="mt-6 text-xs text-muted-foreground">
+          Astuce : la touche Échap ramène à cet accueil quand le projet ouvert est arrêté.
+        </p>
       )}
     </div>
   );
@@ -239,7 +241,7 @@ function WelcomeStatus({
       ) : optional ? (
         <Mail className="h-5 w-5 shrink-0 text-muted-foreground" />
       ) : (
-        <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+        <AlertTriangle className="h-5 w-5 shrink-0 text-amber-700 dark:text-amber-400" />
       )}
       {/* Nom au-dessus du message : ni l'un ni l'autre n'est coupé mot à mot par une colonne étroite. */}
       <div className="min-w-[12rem] flex-1">

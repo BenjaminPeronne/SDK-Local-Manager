@@ -14,7 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import type { GitLabStatus, StoredRikaCredentials } from "@/lib/desktop";
+import { desktopBridge, type GitLabStatus, type StoredRikaCredentials } from "@/lib/desktop";
 import { pickDirectory } from "@/lib/desktop-runtime";
 import { gitlabTokenDate, gitlabTokenNotice } from "@/lib/gitlab-token";
 import { windowsPathFromMount } from "@/lib/projects";
@@ -47,6 +47,7 @@ import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/theme-toggle";
 import appIcon from "@/app/icon.png";
 import localIcon from "@/app/local-icon.png";
+import { Notice } from "@/components/common/notice";
 import { MigrationProposal } from "@/components/projects/migration-proposal";
 import { AllowedOriginsPanel } from "@/components/settings/allowed-origins-panel";
 import { DiskUsagePanel } from "@/components/settings/disk-usage-panel";
@@ -69,12 +70,13 @@ const SETTING_LABELS = {
   sticky_header: "En-tête fixe",
   seasonal_decorations: "Décorations de saison",
   docker_executable: "Commande Docker",
-  traefik_directory: "Dossier Traefik",
-  docker_poll_interval: "Vérification Docker",
+  traefik_directory: "Dossier de l’accès aux projets",
+  docker_poll_interval: "Délai entre deux vérifications",
   api_port: "Port local du gestionnaire",
   allowed_origins: "Adresses de l’interface",
   tune_postgres: "Optimisation du serveur des bases",
   auto_stop_projects: "Arrêt automatique des projets",
+  auto_stop_hours: "Durée avant l’arrêt automatique",
 } satisfies Partial<Record<keyof ManagerSettings, string>>;
 
 type SettingKey = keyof typeof SETTING_LABELS;
@@ -172,6 +174,7 @@ export function SettingsDialog({
   const [saveErrors, setSaveErrors] = useState<Partial<Record<SettingKey, SaveError>>>({});
   const [selectingWorkspace, setSelectingWorkspace] = useState(false);
   const [savingLegacyWorkspace, setSavingLegacyWorkspace] = useState(false);
+  const [portRestartNeeded, setPortRestartNeeded] = useState(false);
   const gitlabNotice = gitlabTokenNotice(gitlabStatus);
   function reopenInitialConfiguration() {
     onOpenChange(false);
@@ -259,9 +262,8 @@ export function SettingsDialog({
         } else if (key === "docker_executable" || key === "traefik_directory") {
           await refreshSystemStatus();
         }
-        setSaveMessage(
-          key === "api_port" ? "Enregistré. Redémarre le gestionnaire pour appliquer le nouveau port." : "Enregistré",
-        );
+        if (key === "api_port") setPortRestartNeeded(true);
+        setSaveMessage("Enregistré");
       } catch (error) {
         if (pendingValues.current.get(key) === request) {
           setSaveErrors((current) => ({
@@ -355,6 +357,7 @@ export function SettingsDialog({
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <div className="shrink-0 border-b md:w-64 md:border-b-0 md:p-4 lg:w-[280px]">
             <DialogHeader className="px-3 py-2 md:items-start md:gap-3 md:px-0 md:pb-3">
+              {/* Close de Radix Themes rend toujours son enfant (asChild) : pas de bouton dans un bouton. */}
               <DialogClose>
                 <Button variant="ghost" size="sm">
                   <ArrowLeft className="h-4 w-4" />
@@ -404,7 +407,8 @@ export function SettingsDialog({
               <h3 id="general-settings-title" className="text-[26px] font-extrabold">
                 {SETTINGS_SECTIONS.find((section) => section.id === settingsSection)?.label}
               </h3>
-              <div className="ml-auto h-12 min-w-0 max-w-full overflow-y-auto pt-1.5">
+              {/* Les erreurs restent entières : une boîte à hauteur fixe coupait les messages longs. */}
+              <div className="ml-auto grid min-w-0 max-w-full gap-1.5 pt-1.5">
                 <p
                   className={cn(
                     "flex items-center justify-end gap-1.5 text-sm",
@@ -426,7 +430,7 @@ export function SettingsDialog({
                         key={key}
                         className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-red-700 dark:text-red-300"
                       >
-                        <p role="alert">
+                        <p role="alert" className="min-w-0 break-words">
                           {SETTING_LABELS[key as SettingKey]} — {error.message}
                         </p>
                         {error.retry && (
@@ -449,7 +453,10 @@ export function SettingsDialog({
                           <label htmlFor="projects-workspace" className="text-[15px] font-bold">
                             Dossier des projets
                           </label>
-                          <p className="mt-1 text-[13px] text-muted-foreground">Tous tes projets Odoo y sont rangés.</p>
+                          <p id="projects-workspace-help" className="mt-1 text-[13px] text-muted-foreground">
+                            Tous tes projets Odoo y sont rangés. Le changement est enregistré dès que tu appuies sur
+                            Entrée ou que tu quittes le champ.
+                          </p>
                         </div>
                         <div className="flex w-full min-w-0 gap-2 lg:w-auto lg:flex-[1.2]">
                           <Input
@@ -458,7 +465,7 @@ export function SettingsDialog({
                             value={settingsDraft.workspace}
                             {...textSetting("workspace", (value) => value)}
                             placeholder="/chemin/vers/Odoo-projects"
-                            title="Valide avec Entrée ou quitte le champ pour enregistrer."
+                            aria-describedby="projects-workspace-help"
                           />
                           <Button
                             className="shrink-0"
@@ -604,8 +611,8 @@ export function SettingsDialog({
                       <div>
                         <div className="text-sm font-medium">Vérifier le poste</div>
                         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                          Vérifie le dossier des projets, Docker, l’accès GitLab et l’ouverture des projets dans le
-                          navigateur.
+                          Vérifie le dossier des projets, Docker Desktop, l’accès GitLab et l’ouverture des projets dans
+                          le navigateur.
                         </p>
                       </div>
                       <Button type="button" variant="outline" onClick={reopenInitialConfiguration}>
@@ -752,24 +759,24 @@ export function SettingsDialog({
                 {settingsSection === "accounts" && (
                   <SettingsSection
                     title="Comptes et accès"
-                    description="Clé SSH, GitLab, GitHub et identifiants mémorisés."
+                    description="Clé d’accès, GitLab, GitHub et identifiants mémorisés."
                   >
                     <SettingsGroup className="gap-3">
                       <div className="flex min-w-0 items-start gap-3">
                         <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
                         <div className="min-w-0 flex-1">
-                          <div className="text-sm font-semibold">Clé SSH pour GitLab et GitHub</div>
+                          <div className="text-sm font-semibold">Clé d’accès pour GitLab et GitHub</div>
                           <p className="mt-1 break-words text-sm leading-relaxed text-muted-foreground">
                             {selectedSshKey
                               ? `${selectedSshKey.name} · ${selectedSshKey.public_key}`
-                              : "Aucune clé publique détectée dans l’environnement Git utilisé par le gestionnaire."}
+                              : "Aucune clé trouvée sur ce poste."}
                           </p>
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <Button type="button" variant="outline" onClick={() => openSshAssistant()}>
                           <KeyRound className="h-4 w-4" />
-                          {selectedSshKey ? "Gérer la clé SSH" : "Configurer une clé"}
+                          {selectedSshKey ? "Gérer la clé" : "Configurer une clé"}
                         </Button>
                         {selectedSshKey && (
                           <Button type="button" variant="outline" onClick={() => openSshAssistant(true)}>
@@ -782,10 +789,10 @@ export function SettingsDialog({
 
                     <SettingsGroup className="gap-3">
                       <div>
-                        <div className="text-sm font-semibold">Accès SSH GitHub</div>
+                        <div className="text-sm font-semibold">Accès GitHub</div>
                         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                          Utilise la clé publique de cet environnement Git pour accéder aux dépôts GitHub autorisés.
-                          Ajoute-la à ton compte comme clé d’authentification.
+                          La même clé donne accès aux dépôts GitHub autorisés. Ajoute-la à ton compte GitHub pour
+                          t’identifier.
                         </p>
                       </div>
                       <Button
@@ -811,8 +818,8 @@ export function SettingsDialog({
                               {gitlabStatus.expired
                                 ? `${gitlabNotice?.text ?? ""} La recherche de dépôts est en pause : remplace le jeton pour la retrouver.`
                                 : gitlabStatus.connected
-                                  ? `Connecté à gitlab.sudokeys.com${gitlabStatus.username ? ` en tant que @${gitlabStatus.username}` : ""}.${gitlabStatus.expiresAt ? ` Le jeton expire le ${gitlabTokenDate(gitlabStatus.expiresAt)}.` : ""} « Dépôt SSH » propose la recherche de dépôts et de branches ; le lien SSH reste le mode par défaut.`
-                                  : "Facultative et désactivée : « Dépôt SSH » utilise le lien SSH. Connecte GitLab pour chercher un dépôt et sa branche par leur nom ; l’assistant te guide pas à pas."}
+                                  ? `Connecté à gitlab.sudokeys.com${gitlabStatus.username ? ` en tant que @${gitlabStatus.username}` : ""}.${gitlabStatus.expiresAt ? ` Le jeton expire le ${gitlabTokenDate(gitlabStatus.expiresAt)}.` : ""} À la création d’un projet, tu peux chercher le dépôt et sa branche par leur nom, ou coller son lien.`
+                                  : "Facultative et désactivée : à la création d’un projet, tu colles le lien du dépôt. Connecte GitLab pour chercher un dépôt et sa branche par leur nom ; l’assistant te guide pas à pas."}
                             </p>
                           </div>
                           {(gitlabStatus.connected || gitlabStatus.expired) && (
@@ -891,8 +898,11 @@ export function SettingsDialog({
                 {settingsSection === "advanced" && (
                   <SettingsSection
                     title="Avancé"
-                    description="Règle la façon dont le gestionnaire trouve Docker et ouvre les projets dans le navigateur."
+                    description="Réglages réservés aux développeurs : la façon dont le gestionnaire lance Odoo et ouvre les projets dans le navigateur."
                   >
+                    <p id="advanced-autosave-help" className="text-xs text-muted-foreground">
+                      Chaque réglage est enregistré dès que tu appuies sur Entrée ou que tu quittes le champ.
+                    </p>
                     <SettingsGroup className="items-start sm:grid-cols-2">
                       <label className="grid gap-1.5 text-sm font-medium">
                         Commande Docker
@@ -900,27 +910,40 @@ export function SettingsDialog({
                           value={settingsDraft.docker_executable}
                           {...textSetting("docker_executable", (value) => value)}
                           placeholder="docker"
+                          aria-describedby="advanced-autosave-help"
                         />
+                        <span className="text-xs font-normal leading-relaxed text-muted-foreground">
+                          Programme utilisé pour lancer Odoo. Laisse « docker » sauf s’il est installé ailleurs.
+                        </span>
                       </label>
 
                       <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-                        Dossier Traefik
+                        Dossier de l’accès aux projets
                         <Input
                           value={settingsDraft.traefik_directory}
                           {...textSetting("traefik_directory", (value) => value)}
                           placeholder="Détection automatique si vide"
+                          aria-describedby="advanced-autosave-help"
                         />
+                        <span className="text-xs font-normal leading-relaxed text-muted-foreground">
+                          Dossier de l’outil qui ouvre les projets dans le navigateur. Laisse vide pour le trouver
+                          automatiquement.
+                        </span>
                       </label>
 
                       <label className="grid gap-1.5 text-sm font-medium">
-                        Vérification Docker (secondes)
+                        Délai entre deux vérifications (secondes)
                         <Input
                           type="number"
                           min={3}
                           max={60}
                           value={settingsDraft.docker_poll_interval || ""}
                           {...textSetting("docker_poll_interval", Number)}
+                          aria-describedby="advanced-autosave-help"
                         />
+                        <span className="text-xs font-normal leading-relaxed text-muted-foreground">
+                          Fréquence à laquelle le gestionnaire regarde si tes projets tournent toujours.
+                        </span>
                       </label>
 
                       <label className="grid gap-1.5 text-sm font-medium">
@@ -931,13 +954,30 @@ export function SettingsDialog({
                           max={65535}
                           value={settingsDraft.api_port || ""}
                           {...textSetting("api_port", Number)}
+                          aria-describedby="advanced-autosave-help"
                         />
                         <span className="text-xs font-normal leading-relaxed text-muted-foreground">
-                          Port préféré du service de l’application. Redémarre l’application après l’avoir changé. S’il
-                          est déjà pris, par Docker par exemple, un autre port libre est choisi automatiquement.
+                          Numéro utilisé par l’application pour communiquer avec son service sur ce poste. S’il est déjà
+                          pris, un autre numéro libre est choisi automatiquement.
                         </span>
                       </label>
                     </SettingsGroup>
+                    {portRestartNeeded && (
+                      <Notice
+                        tone="warning"
+                        icon={RefreshCcw}
+                        title="Redémarrage nécessaire"
+                        actions={
+                          desktopBridge()?.relaunch && (
+                            <Button size="sm" onClick={() => void desktopBridge()?.relaunch?.()}>
+                              Redémarrer maintenant
+                            </Button>
+                          )
+                        }
+                      >
+                        Le nouveau port sera utilisé au prochain démarrage de l’application.
+                      </Notice>
+                    )}
                     {/* L'application de bureau a sa propre adresse : la liste ne sert qu'à l'interface ouverte dans un navigateur. */}
                     {!desktopRuntime && (
                       <AllowedOriginsPanel
@@ -974,8 +1014,8 @@ export function SettingsDialog({
                       <div>
                         <div className="font-semibold">Ports utilisés ou contactés</div>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          Les ports internes Docker ne sont pas réservés sur Windows sauf publication explicite du
-                          projet.
+                          Les ports internes des projets ne sont pas réservés sur Windows, sauf si le projet les ouvre
+                          explicitement.
                         </p>
                       </div>
                       <div className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[5rem_minmax(0,1fr)]">
@@ -983,19 +1023,19 @@ export function SettingsDialog({
                         <span>Service de l’application, joignable uniquement depuis ce poste</span>
                         <code>{systemStatus?.traefik?.http_port ?? 80}</code>
                         <span>
-                          Accès aux projets dans le navigateur (Traefik)
+                          Accès aux projets dans le navigateur
                           {systemStatus?.traefik?.external && systemStatus.traefik.container
                             ? ` (déjà installé : ${systemStatus.traefik.container})`
                             : ""}
                         </span>
                         <code>8069</code>
-                        <span>Odoo à l’intérieur de chaque conteneur</span>
+                        <span>Odoo, à l’intérieur de chaque projet</span>
                         <code>5432</code>
-                        <span>Serveur des bases de chaque projet (PostgreSQL)</span>
+                        <span>Serveur des bases de chaque projet</span>
                         <code>10022</code>
-                        <span>Connexion SSH sortante vers GitLab Sudokeys</span>
+                        <span>Connexion sécurisée sortante vers GitLab Sudokeys</span>
                         <code>3000</code>
-                        <span>Interface Next.js, uniquement en mode développement</span>
+                        <span>Interface, uniquement en mode développement</span>
                       </div>
                       {settingsDraft.api_port_actual && settingsDraft.api_port_actual !== settingsDraft.api_port && (
                         <p className="text-xs text-amber-700 dark:text-amber-300">

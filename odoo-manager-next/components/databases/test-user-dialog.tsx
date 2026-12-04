@@ -1,11 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { UserCheck } from "lucide-react";
+import { TriangleAlert, UserCheck } from "lucide-react";
 import type { Job, Project } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Notice } from "@/components/common/notice";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 
 type TestUserDialogProps = {
@@ -31,25 +39,32 @@ export function TestUserDialog({
 }: TestUserDialogProps) {
   const [login, setLogin] = useState("recette");
   const [withSettings, setWithSettings] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const trimmedLogin = login.trim();
 
   async function confirmTestUser() {
     const db = selectedDatabaseOrNotify("la création de l’utilisateur de recette");
     if (!db || !selectedProject || !trimmedLogin) return;
-    const job = await createJob("create_test_user", {
-      project: selectedProject.name,
-      db,
-      login: trimmedLogin,
-      with_settings: withSettings,
-    });
-    if (job) onOpenChange(false);
+    // Un second clic pendant l'envoi relancerait la même création.
+    setSubmitting(true);
+    try {
+      const job = await createJob("create_test_user", {
+        project: selectedProject.name,
+        db,
+        login: trimmedLogin,
+        with_settings: withSettings,
+      });
+      if (job) onOpenChange(false);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => !submitting && onOpenChange(next)}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Utilisateur de recette · {selectedDb || "base"}</DialogTitle>
+          <DialogTitle>Créer un utilisateur de recette · {selectedDb || "base"}</DialogTitle>
           <DialogDescription>
             Crée un compte qui a tous les droits sur les applications installées, sauf les Ressources humaines : fiches
             employés, paie, congés, recrutement, notes de frais. Si le compte existe déjà, ses droits sont remis à jour.
@@ -58,7 +73,13 @@ export function TestUserDialog({
         </DialogHeader>
         <label className="block space-y-2 text-sm">
           <span>Identifiant</span>
-          <Input value={login} autoComplete="off" maxLength={64} onChange={(event) => setLogin(event.target.value)} />
+          <Input
+            value={login}
+            autoComplete="off"
+            maxLength={64}
+            disabled={submitting}
+            onChange={(event) => setLogin(event.target.value)}
+          />
           <span className="block text-xs text-muted-foreground">
             Le mot de passe sera identique : {trimmedLogin || "…"}
           </span>
@@ -67,6 +88,7 @@ export function TestUserDialog({
           <Checkbox
             className="mt-0.5"
             checked={withSettings}
+            disabled={submitting}
             onCheckedChange={(checked) => setWithSettings(checked === true)}
           />
           <span>
@@ -77,18 +99,22 @@ export function TestUserDialog({
             </span>
           </span>
         </label>
-        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/45 dark:text-amber-100">
-          À utiliser uniquement sur une copie locale ou une base de test : le mot de passe est facile à deviner.
-        </div>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+        <Notice tone="warning" icon={TriangleAlert} title="Mot de passe facile à deviner">
+          À utiliser uniquement sur une copie locale ou une base de test.
+        </Notice>
+        <DialogFooter>
+          <Button variant="outline" disabled={submitting} onClick={() => onOpenChange(false)}>
             Annuler
           </Button>
-          <Button data-dialog-submit disabled={!canUseDb || loading || !trimmedLogin} onClick={confirmTestUser}>
+          <Button
+            data-dialog-submit
+            disabled={!canUseDb || loading || submitting || !trimmedLogin}
+            onClick={confirmTestUser}
+          >
             <UserCheck className="h-4 w-4" />
-            Créer l’utilisateur
+            {submitting ? "Création…" : "Créer ou mettre à jour l’utilisateur"}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

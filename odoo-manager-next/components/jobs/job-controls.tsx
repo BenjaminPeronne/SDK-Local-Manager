@@ -6,6 +6,7 @@ import { jobStopUnavailableReason } from "@/lib/jobs";
 import type { Job } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/common/notice";
 
 // Une seule barre, de 0 à 100 %, calculée par le serveur pour toute l'action : elle ne recule
 // jamais et avance même quand l'action n'écrit rien. Le serveur la relit chaque seconde, d'où la
@@ -112,16 +113,10 @@ export function JobCancelState({ job, action }: { job: Job; action?: ReactNode }
   }
   if (job.status !== "cancelling") return null;
   return (
-    <div className="mb-3 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/[0.08] p-3 text-sm">
-      <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-amber-600 dark:text-amber-400" />
-      <div className="min-w-0">
-        <p className="font-medium">Arrêt en cours</p>
-        <p className="mt-0.5 break-words text-muted-foreground">
-          {job.cancel_pending_step
-            ? `L'arrêt sera effectif à la fin de l'étape en cours : ${job.cancel_pending_step}.`
-            : job.cancel_hint}
-        </p>
-      </div>
-    </div>
+    <Notice tone="warning" icon={Loader2} iconClassName="motion-safe:animate-spin" title="Arrêt en cours">
+      {job.cancel_pending_step
+        ? `L'arrêt sera effectif à la fin de l'étape en cours : ${job.cancel_pending_step}.`
+        : job.cancel_hint}
+    </Notice>
   );
 }

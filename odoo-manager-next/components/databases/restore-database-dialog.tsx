@@ -181,11 +181,6 @@ export function RestoreDatabaseDialog({
                   disabled={submitting}
                   onChange={(event) => selectFile(event.target.files?.[0] || null)}
                 />
-                {file && (
-                  <span className="break-all text-xs font-normal text-muted-foreground">
-                    {file.name} · {(file.size / (1024 * 1024)).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo
-                  </span>
-                )}
               </div>
             )}
           </section>
@@ -303,7 +298,7 @@ export function RestoreDatabaseDialog({
 
           {source === "sudokeys" && remoteBackup && (
             <p className="text-xs text-muted-foreground">
-              La sauvegarde est d’abord téléchargée sur ce poste, puis restaurée. Le suivi s’affiche dans les actions.
+              La sauvegarde est d’abord téléchargée sur ce poste, puis restaurée. Le suivi s’affiche dans Activité.
             </p>
           )}
 

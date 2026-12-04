@@ -47,7 +47,10 @@ export function ModuleSelectionBar({
   const installable = installableModules.length;
   const installed = installedModules.length;
   const removable = removableModules.length;
-  const details = [installable && `${installable} disponible(s)`, installed && `${installed} installé(s)`]
+  const details = [
+    installable && `${installable} disponible${installable > 1 ? "s" : ""}`,
+    installed && `${installed} installé${installed > 1 ? "s" : ""}`,
+  ]
     .filter(Boolean)
     .join(", ");
   const selectAllFiltered = !allFilteredSelected && filteredCount > 0 && (
@@ -79,14 +82,17 @@ export function ModuleSelectionBar({
     >
       {/* Deux groupes : en largeur réduite, les actions passent ensemble à la ligne, jamais bouton par bouton. */}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        {/* Case globale : complète la sélection aux modules affichés, puis la vide au clic suivant. */}
         <Checkbox
           checked={allFilteredSelected && count === filteredCount ? true : "indeterminate"}
-          onCheckedChange={onClearSelection}
-          aria-label="Désélectionner tous les modules"
-          title="Désélectionner tous les modules"
+          onCheckedChange={() => (allFilteredSelected ? onClearSelection() : onSelectAllFiltered())}
+          aria-label={allFilteredSelected ? "Désélectionner tous les modules" : `Tout sélectionner (${filteredCount})`}
+          title={allFilteredSelected ? "Désélectionner tous les modules" : `Tout sélectionner (${filteredCount})`}
         />
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 pr-1">
-          <span className="font-semibold">{count} sélectionné(s)</span>
+          <span className="font-semibold">
+            {count} sélectionné{count > 1 ? "s" : ""}
+          </span>
           {details && <span className="text-muted-foreground">· {details}</span>}
         </span>
         {!floating && selectAllFiltered}

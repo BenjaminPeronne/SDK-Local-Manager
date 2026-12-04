@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { ExternalLink, Globe, Plus, X } from "lucide-react";
+import { AlertTriangle, ExternalLink, Globe, Plus, X } from "lucide-react";
 import { LOCAL_INTERFACE_URL } from "@/lib/api";
 import { interfaceLinkWithToken } from "@/lib/browser-token";
 import type { ManagerSettings } from "@/lib/types";
+import { Notice } from "@/components/common/notice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SettingsGroup } from "@/components/settings/settings-section";
@@ -59,14 +60,13 @@ export function AllowedOriginsPanel({
       </div>
 
       {currentRefused && (
-        <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200">
-          Cette page est ouverte sur <code>{currentOrigin}</code>, qui n’est pas encore autorisée : l’enregistrement
-          sera refusé d’ici. Ouvre{" "}
+        <Notice tone="warning" icon={AlertTriangle} title="Adresse pas encore autorisée">
+          Cette page est ouverte sur <code>{currentOrigin}</code> : l’enregistrement sera refusé d’ici. Ouvre{" "}
           <a className="underline" href={LOCAL_INTERFACE_URL}>
             {LOCAL_INTERFACE_URL}
           </a>{" "}
           pour l’ajouter.
-        </p>
+        </Notice>
       )}
 
       {origins.length > 0 && (

@@ -73,7 +73,7 @@ const POSTGRES_STATUS_LABELS: Record<string, string> = {
   removing: "Suppression en cours",
   dead: "En panne",
   absent: "Non créé",
-  "docker off": "Docker arrêté",
+  "docker off": "Moteur arrêté : lance Docker Desktop",
 };
 
 type DatabaseView = "cards" | "list";
@@ -458,7 +458,8 @@ export function DatabasesTab({
                           <span>
                             <span className="block">Régénérer les ressources d’affichage</span>
                             <span className="block text-xs text-muted-foreground">
-                              Les styles et scripts d’Odoo sont recréés à la prochaine ouverture d’une page.
+                              Odoo s’arrête quelques secondes, puis recrée ses styles et scripts. Recharge la page Odoo
+                              une fois terminé.
                             </span>
                           </span>
                         </DropdownMenu.Item>
@@ -495,9 +496,20 @@ export function DatabasesTab({
                         <DropdownMenu.Separator />
                         <DropdownMenu.Label>Gérer la base</DropdownMenu.Label>
                         {deletion && selectedProject && (
-                          <DropdownMenu.Item onSelect={() => extendDatabaseRetention(selectedProject.name, db)}>
-                            <CalendarPlus className="h-4 w-4" />
-                            Prolonger la conservation de 30 jours
+                          <DropdownMenu.Item
+                            className="items-start py-2"
+                            onSelect={() => extendDatabaseRetention(selectedProject.name, db)}
+                          >
+                            <CalendarPlus className="mt-0.5 h-4 w-4 shrink-0" />
+                            <span>
+                              <span className="block">Prolonger la conservation de 30 jours</span>
+                              {/* L'heure exacte n'était lisible qu'au survol du badge, inaccessible au clavier. */}
+                              {expiresAt !== null && (
+                                <span className="block text-xs text-muted-foreground">
+                                  Suppression automatique prévue le {deletionMoment(expiresAt)}.
+                                </span>
+                              )}
+                            </span>
                           </DropdownMenu.Item>
                         )}
                         <DropdownMenu.Item onSelect={() => runDatabaseAction(db, "dependencies")}>
@@ -568,7 +580,7 @@ export function DatabasesTab({
           {postgresDetailsOpen && (
             <div id="refined-postgres-details" className="grid gap-3 border-t p-4 sm:grid-cols-2">
               <div className="min-w-0 rounded-md bg-muted/55 p-3">
-                <div className="text-xs text-muted-foreground">Conteneur</div>
+                <div className="text-xs text-muted-foreground">Nom technique</div>
                 <div className={cn("mt-1 break-all", REFINED_IDENTIFIER)}>
                   {selectedProject ? `postgresql-${selectedProject.name}` : "-"}
                 </div>
@@ -582,7 +594,7 @@ export function DatabasesTab({
                 </div>
               </div>
               <p className="text-xs text-muted-foreground sm:col-span-2">
-                Pour saisir des commandes SQL, ouvre la console depuis les actions d’une base (PostgreSQL).
+                Pour saisir des commandes SQL, ouvre la console depuis les actions d’une base.
               </p>
             </div>
           )}

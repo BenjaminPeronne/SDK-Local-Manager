@@ -8,7 +8,16 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Notice } from "@/components/common/notice";
+import { moduleStateLabel } from "@/components/modules/module-badges";
 
 type UpdateAllModulesDialogProps = {
   allowMissingFilestore: boolean;
@@ -120,11 +129,17 @@ export function UpdateAllModulesDialog({
       onOpenChange(false);
       try {
         await waitForJob(job.id, { onJobs: applyJobs });
-        pushToast("success", "Les opérations locales ont été annulées. Le précontrôle est actualisé.");
+        pushToast(
+          "success",
+          "Les opérations en attente ont été annulées. La vérification avant mise à jour est relancée.",
+        );
         await refreshModules();
         await requestUpdateAllOdooModules();
       } catch (err) {
-        pushToast("error", err instanceof Error ? err.message : "Impossible d’actualiser le précontrôle.");
+        pushToast(
+          "error",
+          err instanceof Error ? err.message : "Impossible de relancer la vérification avant mise à jour.",
+        );
         setActiveTab("logs");
       }
     }
@@ -176,8 +191,7 @@ export function UpdateAllModulesDialog({
         <DialogHeader>
           <DialogTitle>Mise à jour complète Odoo</DialogTitle>
           <DialogDescription>
-            Choisis la portée de l’opération. Les modules détectés après le dernier import SSH sont proposés en
-            priorité.
+            Choisis ce qui est mis à jour. Les modules ajoutés lors du dernier import sont proposés en premier.
           </DialogDescription>
         </DialogHeader>
         {detectedImportedModules.length ? (
@@ -194,7 +208,8 @@ export function UpdateAllModulesDialog({
             >
               <span className="block font-medium">Modules importés détectés</span>
               <span className="mt-1 block text-xs text-muted-foreground">
-                Installer ou mettre à jour uniquement {detectedImportedModules.length} module(s).
+                Installer ou mettre à jour uniquement {detectedImportedModules.length} module
+                {detectedImportedModules.length > 1 ? "s" : ""}.
               </span>
             </button>
             <button
@@ -232,21 +247,22 @@ export function UpdateAllModulesDialog({
             <span className="text-xs font-medium uppercase text-muted-foreground">Base</span>
             <span className="break-words font-medium">{selectedDb || "-"}</span>
           </div>
-          <div className="grid gap-1">
-            <span className="text-xs font-medium uppercase text-muted-foreground">Commande</span>
-            <code className="break-all rounded bg-slate-950 px-2 py-1 text-xs text-emerald-100">
+          {/* La commande sert au support : repliée, elle ne fait plus peur. */}
+          <details className="text-xs text-muted-foreground">
+            <summary className="w-fit cursor-pointer font-medium text-foreground">Détail technique</summary>
+            <code className="mt-1 block break-all rounded bg-slate-950 px-2 py-1 text-xs text-emerald-100">
               {updateScope === "imported" && detectedImportedModules.length
                 ? `odoo -d ${selectedDb || "BASE"} -i/-u ${detectedImportedModules.join(",")} --stop-after-init`
                 : `odoo -d ${selectedDb || "BASE"} -u ${updateLocalExcludedModules.length ? "<modules disponibles non exclus>" : "all"} --stop-after-init`}
             </code>
-          </div>
+          </details>
         </div>
         {updateScope === "all" && updateLocalExcludedModules.length ? (
           <div className="grid gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-950 dark:border-blue-800 dark:bg-blue-950/45 dark:text-blue-100">
-            <div className="font-medium">Mode avec exceptions locales</div>
+            <div className="font-medium">Modules mis de côté</div>
             <p>
-              Le gestionnaire utilisera une liste explicite des modules dont le code est disponible. Les modules
-              suivants ne seront pas remis en attente par un nouvel appel à <code>-u all</code> :
+              Seuls les modules dont le code est présent sont mis à jour. Les modules suivants restent de côté et ne
+              repasseront pas en attente :
             </p>
             <div className="flex flex-wrap gap-1.5">
               {updateLocalExcludedModules.map((moduleName) => (
@@ -278,8 +294,8 @@ export function UpdateAllModulesDialog({
                 <span className="font-medium">Opérations Odoo à terminer</span>
                 <span>
                   Une installation ou une mise à jour précédente a laissé {pendingModulesWithAvailableCode.length}{" "}
-                  module(s) en attente. Leur code est présent : la mise à jour complète peut les reprendre
-                  automatiquement.
+                  module{pendingModulesWithAvailableCode.length > 1 ? "s" : ""} en attente. Leur code est présent : la
+                  mise à jour complète peut les reprendre automatiquement.
                 </span>
               </div>
             </div>
@@ -290,7 +306,7 @@ export function UpdateAllModulesDialog({
                   variant="outline"
                   className="border-blue-300 bg-white font-mono text-blue-950 dark:border-blue-700 dark:bg-blue-950/70 dark:text-blue-100"
                 >
-                  {module.name} · {module.state}
+                  {module.name} · {moduleStateLabel(module.state)}
                 </Badge>
               ))}
             </div>
@@ -302,7 +318,8 @@ export function UpdateAllModulesDialog({
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
               <div className="grid gap-1">
                 <span className="font-medium">
-                  Code source manquant pour {pendingModulesWithMissingCode.length} module(s)
+                  Code manquant pour {pendingModulesWithMissingCode.length} module
+                  {pendingModulesWithMissingCode.length > 1 ? "s" : ""}
                 </span>
                 <span>
                   Odoo avait prévu de les installer, mettre à jour ou supprimer, mais leur dossier n’existe plus dans le
@@ -337,7 +354,7 @@ export function UpdateAllModulesDialog({
                   />
                   <span className="min-w-0 flex-1 break-all font-mono text-xs">{module.name}</span>
                   <Badge className="shrink-0" variant="destructive">
-                    {module.state} · code absent
+                    {moduleStateLabel(module.state)} · code absent
                   </Badge>
                 </label>
               ))}
@@ -349,7 +366,9 @@ export function UpdateAllModulesDialog({
               onClick={ignoreSelectedMissingModulesLocally}
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackageX className="h-4 w-4" />}
-              Annuler localement {missingModulesToIgnore.size || "la sélection"} opération(s)
+              {missingModulesToIgnore.size > 1
+                ? `Annuler les ${missingModulesToIgnore.size} opérations en attente`
+                : "Annuler l’opération en attente"}
             </Button>
             <p className="text-xs text-red-800 dark:text-red-200">
               Cette action ne désinstalle aucun module et ne supprime aucune donnée. Le détail des exclusions
@@ -358,19 +377,14 @@ export function UpdateAllModulesDialog({
           </div>
         ) : null}
         {updateScope === "all" && updateFilestoreStatus && updateFilestoreStatus.missing > 0 ? (
-          <div className="grid gap-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/45 dark:text-amber-100">
-            <div className="flex items-start gap-2">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <div className="grid gap-1">
-                <span className="font-medium">Fichiers joints manquants</span>
-                <span>
-                  {updateFilestoreStatus.missing.toLocaleString("fr-FR")} fichier(s) manquent. Leur téléchargement
-                  n&apos;est pas nécessaire pour mettre à jour les modules : aucune référence ne sera supprimée, mais
-                  les médias absents resteront indisponibles.
-                </span>
-              </div>
-            </div>
-            <label className="flex cursor-pointer items-start gap-3 rounded-md border border-amber-300 bg-white p-3 hover:bg-amber-100/60 dark:border-amber-800 dark:bg-amber-950/55 dark:hover:bg-amber-900/50">
+          <div className="grid gap-2">
+            <Notice tone="warning" icon={AlertTriangle} title="Fichiers joints manquants">
+              {updateFilestoreStatus.missing.toLocaleString("fr-FR")} fichier
+              {updateFilestoreStatus.missing > 1 ? "s manquent" : " manque"}. Les télécharger n’est pas nécessaire pour
+              mettre à jour les modules : rien n’est supprimé, mais les images et documents absents resteront
+              indisponibles.
+            </Notice>
+            <label className="flex cursor-pointer items-start gap-3 rounded-md border bg-muted/35 p-3 text-sm">
               <Checkbox
                 className="mt-0.5"
                 checked={allowMissingFilestore}
@@ -380,11 +394,17 @@ export function UpdateAllModulesDialog({
             </label>
           </div>
         ) : null}
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <DialogFooter>
+          {blockedReason && (
+            <p id="update-all-blocked" className="text-sm text-muted-foreground sm:mr-auto sm:self-center">
+              {blockedReason}
+            </p>
+          )}
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Annuler
           </Button>
           <Button
+            data-dialog-submit
             disabled={
               !selectedProjectReady || !canUseDb || loading || checkingUpdatePrerequisites || Boolean(blockedReason)
             }
@@ -396,12 +416,7 @@ export function UpdateAllModulesDialog({
               ? "Traiter les modules importés"
               : "Lancer la mise à jour complète"}
           </Button>
-        </div>
-        {blockedReason && (
-          <p id="update-all-blocked" className="text-right text-sm text-muted-foreground">
-            {blockedReason}
-          </p>
-        )}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

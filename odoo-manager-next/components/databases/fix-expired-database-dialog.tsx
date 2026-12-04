@@ -1,9 +1,18 @@
 "use client";
 
-import { CalendarClock } from "lucide-react";
+import { useState } from "react";
+import { CalendarClock, TriangleAlert } from "lucide-react";
 import type { Job, Project } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Notice } from "@/components/common/notice";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 type FixExpiredDatabaseDialogProps = {
   canUseDb: boolean;
@@ -24,38 +33,46 @@ export function FixExpiredDatabaseDialog({
   selectedDb,
   selectedProject,
 }: FixExpiredDatabaseDialogProps) {
+  const [submitting, setSubmitting] = useState(false);
+
+  async function confirmFix() {
+    // Un second clic pendant l'envoi relancerait la même correction.
+    setSubmitting(true);
+    try {
+      const job = await createJob("fix_expired_database", { project: selectedProject?.name, db: selectedDb });
+      if (job) onOpenChange(false);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => !submitting && onOpenChange(next)}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Corriger l’expiration de {selectedDb || "la base"}</DialogTitle>
           <DialogDescription>
-            Repousse la date d’expiration d’un an et empêche la base de contacter Odoo, ce qui remettrait l’ancienne
-            date. Le message « Cette base a expiré » disparaît au prochain chargement de la page. Odoo sera arrêté
-            brièvement. À relancer si la base expire à nouveau.
+            Le message « Cette base a expiré » disparaît au prochain chargement de la page, pour un an. La base ne
+            contacte plus Odoo, ce qui remettrait l’ancienne date. Odoo sera arrêté brièvement. À relancer si la base
+            expire à nouveau.
           </DialogDescription>
         </DialogHeader>
-        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/45 dark:text-amber-100">
-          À utiliser uniquement sur une copie locale ou une base de test, jamais sur la production.
-        </div>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+        <Notice tone="warning" icon={TriangleAlert} title="Base de test uniquement">
+          À utiliser sur une copie locale ou une base de test, jamais sur la production.
+        </Notice>
+        <DialogFooter>
+          <Button variant="outline" disabled={submitting} onClick={() => onOpenChange(false)}>
             Annuler
           </Button>
           <Button
-            disabled={!selectedProject || !canUseDb || loading}
-            onClick={async () => {
-              const job = await createJob("fix_expired_database", {
-                project: selectedProject?.name,
-                db: selectedDb,
-              });
-              if (job) onOpenChange(false);
-            }}
+            data-dialog-submit
+            disabled={!selectedProject || !canUseDb || loading || submitting}
+            onClick={confirmFix}
           >
             <CalendarClock className="h-4 w-4" />
-            Corriger la base
+            {submitting ? "Correction…" : "Corriger la base"}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

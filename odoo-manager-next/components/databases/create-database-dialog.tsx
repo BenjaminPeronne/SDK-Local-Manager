@@ -204,17 +204,19 @@ export function CreateDatabaseDialog({
             </label>
           </section>
         </div>
-        {accessIncomplete && (
-          <p className="text-sm text-destructive">
-            Renseigne les identifiants et les deux mots de passe pour créer la base.
-          </p>
-        )}
         <DialogFooter>
+          {/* Le bouton reste grisé tant qu'il manque un accès : on dit pourquoi à côté, sans alarmer. */}
+          {accessIncomplete && !submitting && (
+            <p id="create-db-missing" className="text-sm text-muted-foreground sm:mr-auto sm:self-center">
+              Renseigne les identifiants et les deux mots de passe pour créer la base.
+            </p>
+          )}
           <Button variant="outline" disabled={submitting} onClick={() => onOpenChange(false)}>
             Annuler
           </Button>
           <Button
             data-dialog-submit
+            aria-describedby={accessIncomplete ? "create-db-missing" : undefined}
             disabled={!project || Boolean(nameError) || langError || countryError || accessIncomplete || submitting}
             onClick={() => void submit()}
           >

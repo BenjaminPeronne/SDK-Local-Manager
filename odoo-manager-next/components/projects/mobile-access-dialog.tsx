@@ -1,14 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, ShieldCheck, Square } from "lucide-react";
+import { AlertTriangle, Loader2, ShieldAlert, ShieldCheck, Square } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { waitForJob } from "@/lib/api";
 import { desktopBridge, desktopErrorMessage } from "@/lib/desktop";
 import { odooAccessUrl } from "@/lib/projects";
 import type { Job, MobileAccessStatus, Project } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Notice } from "@/components/common/notice";
 
 type MobileAccessDialogProps = {
   createJob: (action: string, payload?: Record<string, unknown>) => Promise<Job | null>;
@@ -134,6 +142,11 @@ function MobileAccessContent({
           Scanne ce code avec l&apos;appareil photo du téléphone, connecté au même Wi-Fi que ce poste.
         </DialogDescription>
       </DialogHeader>
+      {/* Avant le code : on lit la mise en garde avant de scanner. */}
+      <Notice tone="warning" icon={AlertTriangle} title="Wi-Fi de confiance uniquement">
+        Les échanges ne sont pas chiffrés. L&apos;accès reste ouvert après cette fenêtre, jusqu&apos;à ce que tu le
+        coupes.
+      </Notice>
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -146,27 +159,31 @@ function MobileAccessContent({
           </div>
           <p className="break-all text-center font-mono text-xs text-muted-foreground select-text">{url}</p>
           {firewall && firewall.state !== "allowed" && (
-            <div
-              role="alert"
-              className="flex w-full flex-col items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-center text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/45 dark:text-amber-100"
-            >
-              <p>
-                {firewall.state === "blocked"
-                  ? "Le pare-feu de Windows empêche le téléphone de joindre ce poste."
-                  : "Windows n'a pas encore autorisé le téléphone à joindre ce poste."}{" "}
+            <div className="w-full">
+              <Notice
+                tone="warning"
+                icon={ShieldAlert}
+                title={
+                  firewall.state === "blocked"
+                    ? "Le pare-feu de Windows empêche le téléphone de joindre ce poste."
+                    : "Windows n'a pas encore autorisé le téléphone à joindre ce poste."
+                }
+                actions={
+                  <Button size="sm" disabled={allowing} onClick={() => void allowPhone()}>
+                    {allowing ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                    {allowing ? "Autorisation…" : "Autoriser le téléphone"}
+                  </Button>
+                }
+              >
                 Windows va demander une confirmation : clique sur « Oui ».
-              </p>
-              <Button size="sm" disabled={allowing} onClick={() => void allowPhone()}>
-                {allowing ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
-                Autoriser le téléphone
-              </Button>
+              </Notice>
             </div>
           )}
           {/* Le poste ne voit pas ce qui bloque le téléphone : ces trois causes se règlent de son côté. */}
           <p className="text-center text-xs text-muted-foreground">
             La page ne s&apos;ouvre pas sur le téléphone ? Vérifie qu&apos;il est sur le même Wi-Fi que ce poste, coupe
-            le VPN de ce poste s&apos;il y en a un, et autorise cette application et Docker dans le pare-feu de ce
-            poste.
+            le VPN de ce poste s&apos;il y en a un, et autorise cette application et Docker Desktop dans le pare-feu de
+            ce poste.
           </p>
         </div>
       ) : (
@@ -175,11 +192,7 @@ function MobileAccessContent({
           Préparation de l&apos;accès…
         </p>
       )}
-      <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/45 dark:text-amber-100">
-        Les échanges ne sont pas chiffrés : à utiliser uniquement sur un Wi-Fi de confiance. L&apos;accès reste ouvert
-        après cette fenêtre, jusqu&apos;à ce que tu le coupes.
-      </div>
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <DialogFooter>
         {ready && (
           <Button variant="outline" disabled={closing} onClick={() => void closeAccess()}>
             {closing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Square className="h-4 w-4" />}
@@ -187,7 +200,7 @@ function MobileAccessContent({
           </Button>
         )}
         <Button onClick={onClose}>Terminé</Button>
-      </div>
+      </DialogFooter>
     </>
   );
 }

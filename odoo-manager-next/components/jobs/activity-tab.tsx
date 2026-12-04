@@ -24,7 +24,14 @@ import type { ExternalLogView, Job, Project, ProjectDiagnostics, Toast } from "@
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { TabsContent } from "@/components/ui/tabs";
 import { REFINED_FOCUS_RING, RefinedPanel } from "@/components/common/refined-layout";
 import { JobCancelState, JobProgressPanel, JobStopButton } from "@/components/jobs/job-controls";
@@ -134,6 +141,8 @@ export function ActivityTab({
 }: ActivityTabProps) {
   const reportRef = useRef<HTMLDivElement>(null);
   const [expandedOutputId, setExpandedOutputId] = useState<number | null>(null);
+  // Une action en erreur montre sa sortie d'office : c'est là qu'on trouve la cause.
+  const [collapsedErrorId, setCollapsedErrorId] = useState<number | null>(null);
   const [errorsOnly, setErrorsOnly] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [command, setCommand] = useState("");
@@ -244,7 +253,10 @@ export function ActivityTab({
     !scopedExternalLogView && selectedJob && isJobUnfinished(selectedJob) ? (
       <JobStopButton job={selectedJob} onRequest={setJobToCancelId} />
     ) : null;
-  const rawOutputVisible = finishedJobSummary !== null && finishedJobSummary.id === expandedOutputId;
+  const failedJobSelected = finishedJobSummary?.status === "error";
+  const rawOutputVisible =
+    finishedJobSummary !== null &&
+    (finishedJobSummary.id === expandedOutputId || (failedJobSelected && finishedJobSummary.id !== collapsedErrorId));
   const rawOutputHidden = Boolean(finishedJobSummary) && !rawOutputVisible;
   // Rien à montrer : un terminal vide occuperait la moitié de l'onglet pour dire « Aucune sortie ».
   const outputEmpty = !scopedExternalLogView && !selectedJob;
@@ -445,7 +457,11 @@ export function ActivityTab({
               )}
             </div>
             {!outputEmpty && (
-              <Button variant="outline" size="sm" onClick={() => void copyOutput(Boolean(finishedJobSummary))}>
+              <Button
+                variant={failedJobSelected ? "default" : "outline"}
+                size="sm"
+                onClick={() => void copyOutput(Boolean(finishedJobSummary))}
+              >
                 <Copy className="h-4 w-4" />
                 {finishedJobSummary ? "Copier le rapport" : "Copier le journal"}
               </Button>
@@ -472,7 +488,6 @@ export function ActivityTab({
                   className="min-w-0 flex-1 font-mono"
                   value={command}
                   onChange={(event) => setCommand(event.target.value)}
-                  placeholder="Ex. : pwd"
                   disabled={launchingCommand || selectedProject?.odoo_status !== "running"}
                 />
                 <Button
@@ -519,7 +534,7 @@ export function ActivityTab({
                         {finishedJobSummary.status === "error" ? (
                           <AlertTriangle className="h-4 w-4 shrink-0 text-destructive" />
                         ) : finishedJobSummary.status === "cancelled" ? (
-                          <Square className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                          <Square className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
                         ) : (
                           <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
                         )}
@@ -532,9 +547,9 @@ export function ActivityTab({
                       <p className="mt-1 break-words text-sm text-muted-foreground">
                         {finishedJobSummary.error_message || (
                           <>
-                            Terminée le{" "}
+                            Terminée :{" "}
                             <span className="tabular-nums">
-                              {finishedJobSummary.finished_at || finishedJobSummary.started_at}
+                              {actionTime(finishedJobSummary.finished_at || finishedJobSummary.started_at)}
                             </span>
                             .
                           </>
@@ -587,6 +602,7 @@ export function ActivityTab({
                       aria-expanded={rawOutputVisible}
                       onClick={() => {
                         setExpandedOutputId(rawOutputVisible ? null : finishedJobSummary.id);
+                        setCollapsedErrorId(rawOutputVisible ? finishedJobSummary.id : null);
                         if (!rawOutputVisible) enableLogAutoFollow();
                       }}
                     >
@@ -635,14 +651,14 @@ export function ActivityTab({
               Les actions en cours sont conservées.
             </DialogDescription>
           </DialogHeader>
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <DialogFooter>
             <Button variant="outline" disabled={clearingHistory} onClick={() => setHistoryToClear(null)}>
               Annuler
             </Button>
             <Button variant="destructive" disabled={clearingHistory} onClick={() => void clearJobs()}>
-              Effacer
+              {clearingHistory ? "Effacement…" : "Effacer"}
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </TabsContent>

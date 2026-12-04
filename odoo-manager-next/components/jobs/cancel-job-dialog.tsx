@@ -1,11 +1,19 @@
 "use client";
 
 import type { Dispatch, SetStateAction } from "react";
-import { Square, X } from "lucide-react";
+import { AlertTriangle, Info, Square, X } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Job, Toast } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Notice } from "@/components/common/notice";
 
 type CancelJobDialogProps = {
   jobs: Job[];
@@ -56,12 +64,18 @@ export function CancelJobDialog({
           </DialogTitle>
           <DialogDescription className="break-words">{jobToCancel?.title}</DialogDescription>
         </DialogHeader>
-        <div className="rounded-md border bg-muted/40 p-3 text-sm">
-          {jobToCancel?.status === "queued"
-            ? "L'action n'a pas encore démarré : elle est simplement retirée, rien n'est modifié."
-            : jobToCancel?.cancel_hint}
-        </div>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        {jobToCancel?.status === "queued" ? (
+          <Notice tone="neutral" icon={Info} title="L'action n'a pas encore démarré">
+            Elle est simplement retirée, rien n&apos;est modifié.
+          </Notice>
+        ) : (
+          jobToCancel?.cancel_hint && (
+            <Notice tone="warning" icon={AlertTriangle} title="Avant d'arrêter">
+              {jobToCancel.cancel_hint}
+            </Notice>
+          )
+        )}
+        <DialogFooter>
           <Button variant="outline" onClick={() => setJobToCancelId(null)}>
             Laisser continuer
           </Button>
@@ -73,7 +87,7 @@ export function CancelJobDialog({
             )}
             {jobToCancel?.status === "queued" ? "Retirer" : "Arrêter"}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

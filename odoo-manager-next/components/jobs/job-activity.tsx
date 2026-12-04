@@ -51,6 +51,8 @@ function JobStateIcon({ job, className }: { job: Job; className?: string }) {
  */
 export function ProjectActivity({ jobs, onFollowJob }: { jobs: Job[]; onFollowJob: (job: Job) => void }) {
   if (!jobs.length) return null;
+  // La zone annonce les changements d'étape ; le pourcentage, changé chaque seconde, est masqué
+  // aux lecteurs d'écran (la barre de progression le donne à la demande).
   return (
     <div className="mb-4 grid gap-2" aria-live="polite">
       {jobs.map((job) => (
@@ -70,7 +72,9 @@ export function ProjectActivity({ jobs, onFollowJob }: { jobs: Job[]; onFollowJo
               </span>
             )}
             {isJobActive(job) && job.progress && (
-              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{job.progress.percent} %</span>
+              <span aria-hidden="true" className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                {job.progress.percent} %
+              </span>
             )}
             <span className="flex shrink-0 items-center text-xs font-medium text-primary">
               Suivre
@@ -101,7 +105,9 @@ export function GeneralActivity({ jobs, className }: { jobs: Job[]; className?: 
             <JobStateIcon job={job} className="h-3.5 w-3.5" />
             <span className="min-w-0 flex-1 truncate font-medium">{job.title}</span>
             {isJobActive(job) && job.progress && (
-              <span className="shrink-0 tabular-nums text-muted-foreground">{job.progress.percent} %</span>
+              <span aria-hidden="true" className="shrink-0 tabular-nums text-muted-foreground">
+                {job.progress.percent} %
+              </span>
             )}
           </span>
           <JobProgressBar job={job} />

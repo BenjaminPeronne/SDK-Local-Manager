@@ -57,7 +57,11 @@ export function ProjectSettingsTab({
           <RefinedPanel>
             <RefinedRow
               title="Version et accès à Odoo"
-              description={selectedProject?.odoo_version ? `Odoo ${selectedProject.odoo_version} · Docker` : "Docker"}
+              description={
+                selectedProject?.odoo_version
+                  ? `Odoo ${selectedProject.odoo_version} · sur cet ordinateur`
+                  : "Sur cet ordinateur"
+              }
             >
               {selectedProject && (
                 <Button variant="outline" onClick={() => openUrl(selectedProject.url)}>
@@ -72,7 +76,12 @@ export function ProjectSettingsTab({
           <RefinedPanel>
             <RefinedRow
               title="Mettre à jour ce projet"
-              description="Récupère le dernier code et la dernière version d'Odoo."
+              description={
+                <>
+                  Récupère le dernier code et la dernière version d&apos;Odoo.
+                  <span className="block">Le projet redémarre pendant la mise à jour.</span>
+                </>
+              }
             >
               <Button
                 variant="outline"
@@ -90,10 +99,7 @@ export function ProjectSettingsTab({
             <RefinedRow
               title="Supprimer le projet"
               description={
-                <>
-                  Le projet est mis de côté dans <code className="text-xs">.odoo_manager_deleted</code>. Il faudra taper
-                  son nom pour confirmer.
-                </>
+                "Le projet part dans la corbeille : tu peux le récupérer pendant 30 jours depuis Paramètres › Espace disque. Il faudra écrire son nom pour confirmer."
               }
             >
               <Button
