@@ -164,14 +164,20 @@ export function ModulesTab({
   const [authorSearch, setAuthorSearch] = useState("");
   const selectedAuthor = moduleFilters.authors.find((author) => author.value === moduleFilters.author);
   const authorQuery = normalizeSearchText(authorSearch.trim());
-  const matchingAuthors = moduleFilters.authors.filter((author) =>
-    normalizeSearchText(author.label).includes(authorQuery),
+  // La page redessine cet onglet même fermé : ces parcours de toute la liste ne suivent que leurs données.
+  const matchingAuthors = useMemo(
+    () => moduleFilters.authors.filter((author) => normalizeSearchText(author.label).includes(authorQuery)),
+    [moduleFilters.authors, authorQuery],
   );
-  const filteredNames = moduleFilters.filtered.map((module) => module.name);
+  const filteredNames = useMemo(() => moduleFilters.filtered.map((module) => module.name), [moduleFilters.filtered]);
+  const allFilteredSelected = useMemo(
+    () => filteredNames.length > 0 && filteredNames.every((name) => selectedModules.has(name)),
+    [filteredNames, selectedModules],
+  );
   const selectionBarProps: ModuleSelectionBarProps = {
     ...moduleSelectionBarProps,
     filteredCount: filteredNames.length,
-    allFilteredSelected: filteredNames.length > 0 && filteredNames.every((name) => selectedModules.has(name)),
+    allFilteredSelected,
     onSelectAllFiltered: () => setSelectedModules((current) => new Set([...current, ...filteredNames])),
   };
   const toggleModuleSelection = useCallback(

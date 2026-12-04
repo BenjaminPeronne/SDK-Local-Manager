@@ -1,8 +1,9 @@
 "use client";
 
-import type { RefObject } from "react";
+import { type RefObject, useMemo } from "react";
 import { Logs } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { lastOutputLines } from "@/lib/job-output";
 import { cn } from "@/lib/utils";
 
 // Ligne de synthèse produite par odoo_log_display.py quand des traces non bloquantes sont résumées.
@@ -54,17 +55,18 @@ export function JobOutputPre({
   onScroll: () => void;
   fillAvailable?: boolean;
 }) {
+  const displayed = useMemo(() => lastOutputLines(content), [content]);
   return (
     <pre
       ref={outputRef}
       hidden={hidden}
       className={cn(
-        "log-terminal min-h-[260px] max-h-[min(58vh,620px)] max-w-full overflow-auto whitespace-pre-wrap break-words rounded-md bg-slate-950 p-3 text-xs leading-relaxed text-emerald-100 sm:p-4",
+        "log-terminal min-h-[260px] [contain:content] max-h-[min(58vh,620px)] max-w-full overflow-auto whitespace-pre-wrap break-words rounded-md bg-slate-950 p-3 text-xs leading-relaxed text-emerald-100 sm:p-4",
         fillAvailable && "min-h-0 max-h-none flex-1",
       )}
       onScroll={onScroll}
     >
-      {content}
+      {displayed}
     </pre>
   );
 }

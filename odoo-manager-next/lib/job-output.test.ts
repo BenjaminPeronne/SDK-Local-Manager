@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { JOB_OUTPUT_LIMIT, mergeIncrementalJobOutput, type JobOutputCache } from "./job-output.ts";
+import { JOB_OUTPUT_LIMIT, lastOutputLines, mergeIncrementalJobOutput, type JobOutputCache } from "./job-output.ts";
 
 test("appends incremental output to the followed job", () => {
   const cache: JobOutputCache = new Map();
@@ -40,4 +40,12 @@ test("merged output stays bounded", () => {
   );
   assert.equal(job.output?.length, JOB_OUTPUT_LIMIT);
   assert.ok(job.output?.endsWith("fin"));
+});
+
+test("shows only the last lines of a long output", () => {
+  assert.equal(lastOutputLines("a\nb\nc", 3), "a\nb\nc");
+  assert.equal(lastOutputLines("\nb", 1), "\nb");
+  const shown = lastOutputLines("a\nb\nc\nd", 2);
+  assert.match(shown, /^… début masqué/);
+  assert.ok(shown.endsWith("\nc\nd"));
 });

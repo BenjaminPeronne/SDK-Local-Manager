@@ -1,5 +1,17 @@
 export const JOB_OUTPUT_LIMIT = 120_000;
 
+// Au-delà, la remise en page de tout le texte à chaque mise à jour se sent ; « Copier » garde tout.
+const DISPLAYED_OUTPUT_LINES = 1000;
+
+export function lastOutputLines(content: string, limit = DISPLAYED_OUTPUT_LINES) {
+  let index = content.length;
+  for (let count = 0; count < limit; count += 1) {
+    index = content.lastIndexOf("\n", index - 1);
+    if (index <= 0) return content;
+  }
+  return `… début masqué : seules les ${limit} dernières lignes sont affichées, « Copier » garde tout.\n${content.slice(index + 1)}`;
+}
+
 export type JobOutputCache = Map<number, { output: string; total: number }>;
 
 type IncrementalJob = {
