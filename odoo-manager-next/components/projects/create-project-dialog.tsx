@@ -42,8 +42,11 @@ export function PrerequisiteRow({
   title,
   detail,
   action,
+  optional = false,
 }: {
   ready: boolean;
+  /** Peut attendre : pas d'alerte orange tant qu'il manque. */
+  optional?: boolean;
   icon: React.ComponentType<{ className?: string }>;
   title: string;
   detail: string;
@@ -57,7 +60,9 @@ export function PrerequisiteRow({
             "mt-0.5 rounded-md p-2",
             ready
               ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-              : "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+              : optional
+                ? "bg-muted text-muted-foreground"
+                : "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
           )}
         >
           <Icon className="h-4 w-4" />
@@ -67,7 +72,7 @@ export function PrerequisiteRow({
             {title}
             {ready ? (
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-            ) : (
+            ) : optional ? null : (
               <AlertTriangle className="h-4 w-4 text-amber-600" />
             )}
           </div>

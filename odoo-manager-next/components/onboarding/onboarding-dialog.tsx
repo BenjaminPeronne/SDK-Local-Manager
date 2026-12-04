@@ -95,114 +95,137 @@ export function OnboardingDialog({
             Vérifie les prérequis une seule fois, puis crée ton premier environnement depuis l’application.
           </DialogDescription>
         </DialogHeader>
-        <div className="divide-y overflow-hidden rounded-md border">
-          <PrerequisiteRow
-            ready={Boolean(creationPrerequisites?.workspace_ready)}
-            icon={FolderPlus}
-            title="Dossier des projets"
-            detail={creationPrerequisites?.workspace || overview?.workspace || "Vérification en cours…"}
-          />
-          <PrerequisiteRow
-            ready={Boolean(systemStatus?.docker.running)}
-            icon={Boxes}
-            title="Docker"
-            detail={dockerSummary(systemStatus?.docker, false).message}
-            action={
-              systemStatus?.docker.running ? undefined : (
-                <Button size="sm" variant="outline" onClick={requestDockerStart} disabled={loading}>
-                  {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-                  Ouvrir
-                </Button>
-              )
-            }
-          />
-          <PrerequisiteRow
-            ready={Boolean(creationPrerequisites?.git_available)}
-            icon={GitBranch}
-            title="Git"
-            detail={[
-              creationPrerequisites?.git_version ||
-                creationPrerequisites?.git_install_message ||
-                "Git doit être disponible sur la machine.",
-              creationPrerequisites?.tool_environment,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            action={
-              !creationPrerequisites?.git_available && creationPrerequisites?.git_install_supported ? (
-                <Button size="sm" variant="outline" onClick={requestGitInstall} disabled={loading || gitInstallRunning}>
-                  {gitInstallRunning ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <CloudDownload className="h-4 w-4" />
-                  )}
-                  {gitInstallRunning ? "Installation…" : "Installer"}
-                </Button>
-              ) : undefined
-            }
-          />
-          <PrerequisiteRow
-            ready={Boolean(creationPrerequisites?.ssh_key_present)}
-            icon={KeyRound}
-            title="Clé SSH GitLab"
-            detail={
-              creationPrerequisites?.ssh_key_present
-                ? `${creationPrerequisites.ssh_keys.join(", ")}${creationPrerequisites.tool_environment ? ` · ${creationPrerequisites.tool_environment}` : ""}`
-                : `Ajoute ta clé publique dans ton profil GitLab avant la première création.${creationPrerequisites?.tool_environment ? ` · ${creationPrerequisites.tool_environment}` : ""}`
-            }
-            action={
-              creationPrerequisites?.ssh_keygen_available || creationPrerequisites?.ssh_key_present ? (
-                <div className="flex flex-wrap gap-2">
-                  {!creationPrerequisites.ssh_key_present && desktopBridge()?.wslImportSshKey && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      title="Copie la clé GitLab déjà déclarée de %USERPROFILE%\.ssh dans l’environnement Linux. Elle ne quitte pas ce poste."
-                      onClick={requestSshKeyImport}
-                    >
-                      <KeyRound className="h-4 w-4" />
-                      Utiliser ma clé Windows
-                    </Button>
-                  )}
-                  <Button size="sm" variant="outline" onClick={() => openSshAssistant()}>
-                    <KeyRound className="h-4 w-4" />
-                    {creationPrerequisites.ssh_key_present ? "Voir la clé" : "Générer"}
+        <section aria-labelledby="onboarding-required" className="grid gap-2">
+          <h3 id="onboarding-required" className="text-sm font-semibold">
+            Obligatoire pour créer un projet
+          </h3>
+          <div className="divide-y overflow-hidden rounded-md border">
+            <PrerequisiteRow
+              ready={Boolean(creationPrerequisites?.workspace_ready)}
+              icon={FolderPlus}
+              title="Dossier des projets"
+              detail={creationPrerequisites?.workspace || overview?.workspace || "Vérification en cours…"}
+            />
+            <PrerequisiteRow
+              ready={Boolean(creationPrerequisites?.git_available)}
+              icon={GitBranch}
+              title="Git"
+              detail={[
+                creationPrerequisites?.git_version ||
+                  creationPrerequisites?.git_install_message ||
+                  "Git doit être disponible sur la machine.",
+                creationPrerequisites?.tool_environment,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              action={
+                !creationPrerequisites?.git_available && creationPrerequisites?.git_install_supported ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={requestGitInstall}
+                    disabled={loading || gitInstallRunning}
+                  >
+                    {gitInstallRunning ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <CloudDownload className="h-4 w-4" />
+                    )}
+                    {gitInstallRunning ? "Installation…" : "Installer"}
                   </Button>
-                </div>
-              ) : undefined
-            }
-          />
-          <PrerequisiteRow
-            ready={Boolean(systemStatus?.traefik?.running)}
-            icon={Activity}
-            title="Accès aux projets dans le navigateur"
-            detail={systemStatus?.traefik?.message || "Vérification en cours…"}
-            action={
-              systemStatus?.traefik && !systemStatus.traefik.running && !systemStatus.traefik.requires_docker ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={requestTraefikInstall}
-                  disabled={!creationPrerequisites?.git_available || loading || traefikInstallRunning}
-                  title={
-                    !creationPrerequisites?.git_available
-                      ? "Installe Git avant de configurer l’accès aux projets"
-                      : undefined
-                  }
-                >
-                  {traefikInstallRunning ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : systemStatus.traefik.installed ? (
-                    <Play className="h-4 w-4" />
-                  ) : (
-                    <CloudDownload className="h-4 w-4" />
-                  )}
-                  {traefikInstallRunning ? "Installation…" : systemStatus.traefik.installed ? "Démarrer" : "Installer"}
-                </Button>
-              ) : undefined
-            }
-          />
-        </div>
+                ) : undefined
+              }
+            />
+            <PrerequisiteRow
+              ready={Boolean(creationPrerequisites?.ssh_key_present)}
+              icon={KeyRound}
+              title="Clé SSH GitLab"
+              detail={
+                creationPrerequisites?.ssh_key_present
+                  ? `${creationPrerequisites.ssh_keys.join(", ")}${creationPrerequisites.tool_environment ? ` · ${creationPrerequisites.tool_environment}` : ""}`
+                  : `Ajoute ta clé publique dans ton profil GitLab avant la première création.${creationPrerequisites?.tool_environment ? ` · ${creationPrerequisites.tool_environment}` : ""}`
+              }
+              action={
+                creationPrerequisites?.ssh_keygen_available || creationPrerequisites?.ssh_key_present ? (
+                  <div className="flex flex-wrap gap-2">
+                    {!creationPrerequisites.ssh_key_present && desktopBridge()?.wslImportSshKey && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        title="Copie la clé GitLab déjà déclarée de %USERPROFILE%\.ssh dans l’environnement Linux. Elle ne quitte pas ce poste."
+                        onClick={requestSshKeyImport}
+                      >
+                        <KeyRound className="h-4 w-4" />
+                        Utiliser ma clé Windows
+                      </Button>
+                    )}
+                    <Button size="sm" variant="outline" onClick={() => openSshAssistant()}>
+                      <KeyRound className="h-4 w-4" />
+                      {creationPrerequisites.ssh_key_present ? "Voir la clé" : "Générer"}
+                    </Button>
+                  </div>
+                ) : undefined
+              }
+            />
+          </div>
+        </section>
+        <section aria-labelledby="onboarding-optional" className="grid gap-2">
+          <h3 id="onboarding-optional" className="text-sm font-semibold">
+            Facultatif pour l’instant
+          </h3>
+          <div className="divide-y overflow-hidden rounded-md border">
+            <PrerequisiteRow
+              optional
+              ready={Boolean(systemStatus?.docker.running)}
+              icon={Boxes}
+              title="Docker"
+              detail={dockerSummary(systemStatus?.docker, false).message}
+              action={
+                systemStatus?.docker.running ? undefined : (
+                  <Button size="sm" variant="outline" onClick={requestDockerStart} disabled={loading}>
+                    {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+                    Ouvrir
+                  </Button>
+                )
+              }
+            />
+            <PrerequisiteRow
+              optional
+              ready={Boolean(systemStatus?.traefik?.running)}
+              icon={Activity}
+              title="Accès aux projets dans le navigateur"
+              detail={systemStatus?.traefik?.message || "Vérification en cours…"}
+              action={
+                systemStatus?.traefik && !systemStatus.traefik.running && !systemStatus.traefik.requires_docker ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={requestTraefikInstall}
+                    disabled={!creationPrerequisites?.git_available || loading || traefikInstallRunning}
+                    title={
+                      !creationPrerequisites?.git_available
+                        ? "Installe Git avant de configurer l’accès aux projets"
+                        : undefined
+                    }
+                  >
+                    {traefikInstallRunning ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : systemStatus.traefik.installed ? (
+                      <Play className="h-4 w-4" />
+                    ) : (
+                      <CloudDownload className="h-4 w-4" />
+                    )}
+                    {traefikInstallRunning
+                      ? "Installation…"
+                      : systemStatus.traefik.installed
+                        ? "Démarrer"
+                        : "Installer"}
+                  </Button>
+                ) : undefined
+              }
+            />
+          </div>
+        </section>
         {loadingCreationPrerequisites && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
