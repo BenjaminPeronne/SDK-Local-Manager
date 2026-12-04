@@ -13,6 +13,33 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.59.0",
+        "2026-12-03",
+        (
+            "Quand une action échoue, l’onglet Activité montre tout de suite son détail et propose de copier le "
+            "rapport ; le bandeau d’erreur peut se fermer.",
+            "Les actions sensibles sur une base (mot de passe administrateur, utilisateur de recette, base expirée, "
+            "traductions) disent ce qui change ou se perd et ne partent plus deux fois sur un double clic.",
+            "Revenir à la version du dépôt d’un module demande une confirmation qui liste les modules concernés.",
+            "Supprimer une section de la barre latérale peut s’annuler, et la suppression d’un projet guide mieux la "
+            "saisie de son nom.",
+            "Les Paramètres affichent leurs erreurs en entier, disent que chaque réglage s’enregistre tout seul et "
+            "proposent de redémarrer après un changement de port.",
+            "Dans la liste des modules, la case générale sélectionne tous les modules affichés, et un dépôt replié "
+            "indique combien de ses modules sont cochés.",
+            "Partout, des mots plus simples : états des modules traduits, plus de jargon technique, et le détail "
+            "technique rangé dans un repli quand il reste utile.",
+        ),
+    ),
+    (
+        "0.58.7",
+        "2026-12-03",
+        (
+            "L’assistant d’accueil sépare ce qui est obligatoire pour créer un projet de ce qui peut attendre : "
+            "Docker et l’accès dans le navigateur ne s’affichent plus en alerte tant qu’ils manquent.",
+        ),
+    ),
+    (
         "0.58.6",
         "2026-12-03",
         (
