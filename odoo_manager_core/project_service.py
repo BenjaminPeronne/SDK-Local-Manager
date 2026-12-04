@@ -600,6 +600,24 @@ PGVECTOR_IMAGE_REQUIRED_MESSAGE = (
 )
 
 
+def psql_arguments(project, db_name, query):
+    """Arguments docker d'une requête psql dans le PostgreSQL du projet, sans .psqlrc, arrêt à la première erreur."""
+    return (
+        "exec",
+        f"postgresql-{project}",
+        "psql",
+        "-X",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-U",
+        "postgres",
+        "-d",
+        db_name,
+        "-Atc",
+        query,
+    )
+
+
 class TracebackChain:
     """Suit les tracebacks Python enchaînés pour retrouver l'exception d'origine.
 
@@ -2676,24 +2694,7 @@ class ProjectService:
 
     def _psql(self, project, db_name, query, timeout):
         """(code, résultat) d'une requête dans une base du projet ; arrêt à la première erreur."""
-        return self.capture(
-            self.docker(
-                "exec",
-                f"postgresql-{project}",
-                "psql",
-                "-X",
-                "-v",
-                "ON_ERROR_STOP=1",
-                "-U",
-                "postgres",
-                "-d",
-                db_name,
-                "-Atc",
-                query,
-            ),
-            timeout=timeout,
-            stdout_only=True,
-        )
+        return self.capture(self.docker(*psql_arguments(project, db_name, query)), timeout=timeout, stdout_only=True)
 
     def _postgres_lines(self, project, db_name, query, timeout=30):
         code, output = self._psql(project, db_name, query, timeout)
@@ -4247,10 +4248,7 @@ print("Désinstallation terminée.")
         self.log(log, f"URL Odoo: {self.project_url(project)}")
 
     def _database_scalar(self, project, db_name, query, timeout=20):
-        code, output = self._psql(project, db_name, query, timeout)
-        if code != 0:
-            raise RuntimeError(output or "Le contrôle PostgreSQL de la neutralisation a échoué.")
-        return output.strip()
+        return "\n".join(self._postgres_lines(project, db_name, query, timeout=timeout))
 
     def database_is_neutralized(self, project, db_name):
         value = self._database_scalar(

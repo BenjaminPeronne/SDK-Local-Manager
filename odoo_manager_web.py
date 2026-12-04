@@ -171,6 +171,7 @@ from odoo_manager_core.project_service import (
     OdooError,
     host_port_in_use,
     project_folders_from_containers,
+    psql_arguments,
 )
 from odoo_manager_core.project_service import terminate_active_processes as terminate_project_processes
 from odoo_manager_core.release_notes import RELEASE_NOTES, parse_release_notes, release_notes_payload
@@ -1731,9 +1732,8 @@ def psql_capture(project, query, db_name=None, timeout=12):
     (« collation version mismatch » après un changement d'image) : mêlés au résultat, ils
     s'affichaient comme des bases dans la liste.
     """
-    database = ["-d", db_name] if db_name else []
     return run_capture(
-        docker_command(SETTINGS, "exec", f"postgresql-{project}", "psql", "-U", "postgres", *database, "-Atc", query),
+        docker_command(SETTINGS, *psql_arguments(project, db_name or "postgres", query)),
         timeout=timeout,
         stdout_only=True,
     )
