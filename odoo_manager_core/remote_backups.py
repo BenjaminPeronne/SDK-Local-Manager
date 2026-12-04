@@ -1,6 +1,6 @@
 """Sauvegardes des clients Sudokeys, récupérées comme le fait `brainkeys datagraber`.
 
-Le compte de l'utilisateur sur l'Odoo de Sudokeys (www.sudokeys.com, base sudokeys-prod) donne accès
+Le compte de l'utilisateur sur l'Odoo de Sudokeys (www.sudokeys.com, base sudokeys_v19_master) donne accès
 aux fiches `sudokeys.dev.backup` qui le citent : chacune porte l'adresse d'un stockage S3 et ses clés.
 Chaque bucket de ce stockage contient des sauvegardes ZIP Odoo nommées
 `<préfixe>__<projet>__<branche>__…__<base>__<suffixe>`, que brainkeys range par projet, branche et base.
@@ -22,7 +22,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 SUDOKEYS_URL = "https://www.sudokeys.com"
-SUDOKEYS_DATABASE = "sudokeys-prod"
+# Renommée au passage en Odoo 19 : `db.list` sur www.sudokeys.com donne le nom actuel.
+SUDOKEYS_DATABASE = "sudokeys_v19_master"
 BACKUP_MODEL = "sudokeys.dev.backup"
 
 # Région de signature de boto3 quand rien n'est configuré, ce que fait brainkeys.

@@ -80,7 +80,7 @@ export function RemoteBackupPicker({
         if (cancelled) return;
         setState(current);
         setError(
-          `${err instanceof Error ? err.message : "Connexion impossible."} Les identifiants mémorisés ont été refusés : saisis le mot de passe actuel.`,
+          `Connexion automatique avec le compte mémorisé impossible : ${err instanceof Error ? err.message : "erreur inconnue."}`,
         );
       } finally {
         if (!cancelled) setBusy(false);
