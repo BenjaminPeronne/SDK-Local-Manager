@@ -3061,7 +3061,7 @@ def database_diagnostics(project, db_name, available_paths):
     return db_info, issues
 
 
-def project_diagnostics(project):
+def project_diagnostics(project, only_db=None):
     project = validate_project(project)
     docker_ok, docker_message = docker_available()
     diagnostics = {
@@ -3101,6 +3101,9 @@ def project_diagnostics(project):
         # Le parcours des addons (disque) avance pendant la lecture des bases (Docker).
         module_paths = executor.submit(lambda: {path.name: path for path in module_dirs(project)})
         databases = [db_name for db_name in list_databases_for(project, check_container=False) if db_name != "postgres"]
+        if only_db:
+            # Mise à jour d'une base : diagnostiquer les autres (filestore, psql) ne servait à rien.
+            databases = [db_name for db_name in databases if db_name == only_db]
         available_paths = module_paths.result()
         # Chaque base coûte deux `docker exec psql` et un parcours de son filestore, indépendants d'une
         # base à l'autre : en série, le diagnostic enchaînait 13 `docker exec` pour 3 bases (1,1 s).
@@ -6152,19 +6155,23 @@ def auto_stop_loop():
 
 def project_resources_payload():
     """Processeur et mémoire pris par chaque projet allumé, comme l'onglet Conteneurs de Docker Desktop."""
-    code, output = run_capture(
-        docker_command(SETTINGS, "stats", "--no-stream", "--format", "{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}"),
-        timeout=20,
-    )
+    # `docker stats` attend deux mesures (1 à 2 s) pour calculer le processeur : le reste se lit pendant ce temps.
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="docker-stats") as executor:
+        stats = executor.submit(
+            run_capture,
+            docker_command(SETTINGS, "stats", "--no-stream", "--format", "{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}"),
+            timeout=20,
+        )
+        docker_memory, docker_cpus = project_service().docker_resources()
+        host = performance.host_resources()
+        projects = project_dirs()
+        started = running_projects_started_at(projects)
+        code, output = stats.result()
     if code != 0:
         raise RuntimeError("Docker ne répond pas : impossible de lire ce que prennent les projets.")
-    docker_memory, docker_cpus = project_service().docker_resources()
-    host = performance.host_resources()
     # Parts de l'ordinateur entier ; à défaut de pouvoir le lire, celles de Docker.
     memory, cpus = host["memory"] or docker_memory, host["cpus"] or docker_cpus
-    projects = project_dirs()
     rows = performance.project_resources(output, projects, cpus, memory)
-    started = running_projects_started_at(projects)
     for row in rows:
         row["started_at"] = started.get(row["name"])
     docker_cpu, docker_used = performance.stats_totals(output)
@@ -9072,7 +9079,10 @@ def project_logs_payload(request):
 
 
 def project_diagnostics_payload(request):
-    return project_diagnostics(validate_project(request.param("project")))
+    db_name = request.query_value("db")
+    return project_diagnostics(
+        validate_project(request.param("project")), validate_odoo_db(db_name) if db_name else None
+    )
 
 
 def project_odoo_server_payload(request):

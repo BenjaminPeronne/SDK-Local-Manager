@@ -1202,7 +1202,7 @@ export default function Home() {
     setCheckingUpdatePrerequisites(true);
     try {
       const diagnostics = await api<ProjectDiagnostics>(
-        `/api/projects/${encodeURIComponent(selectedProject.name)}/diagnostics`,
+        `/api/projects/${encodeURIComponent(selectedProject.name)}/diagnostics?db=${encodeURIComponent(db)}`,
       );
       const database = diagnostics.databases?.find((item) => item.name === db);
       setUpdateFilestoreStatus(database?.filestore || null);

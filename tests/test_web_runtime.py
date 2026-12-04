@@ -2935,6 +2935,25 @@ class DiagnosticModuleTests(unittest.TestCase):
         )
         self.assertEqual([], diagnostics["databases"][1]["issues"], "l'échec de lecture reste au niveau du projet")
 
+    def test_project_diagnostics_can_be_limited_to_one_database(self):
+        with (
+            patch.object(web, "validate_project", side_effect=lambda project: project),
+            patch.object(web, "docker_available", return_value=(True, "")),
+            patch.object(
+                web, "container_statuses", return_value={"odoo-DEMO": "running", "postgresql-DEMO": "running"}
+            ),
+            patch.object(web, "module_dirs", return_value=[]),
+            patch.object(web, "list_databases_for", return_value=["db_1", "postgres", "db_2"]),
+            patch.object(web, "installed_modules", return_value={}) as installed,
+            patch.object(web, "ignored_missing_modules", return_value=set()),
+            patch.object(web, "db_query_lines", return_value=[]),
+            patch.object(web, "filestore_files", side_effect=lambda project, db: (set(), Path("/filestore") / db)),
+        ):
+            diagnostics = web.project_diagnostics("DEMO", only_db="db_2")
+
+        self.assertEqual(["db_2"], [database["name"] for database in diagnostics["databases"]])
+        self.assertEqual({"db_2"}, {call.args[1] for call in installed.call_args_list})
+
     def test_database_list_flags_cut_restores_but_not_the_one_being_loaded(self):
         answers = {"aca_05102026": "16.0.1.3|0", "aca_ok": "16.0.1.3|4812", "loading": "16.0.1.3|0", "other": ""}
 
