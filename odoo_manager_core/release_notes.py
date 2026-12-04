@@ -13,6 +13,27 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.58.6",
+        "2026-12-03",
+        (
+            "Un bouton grisé dit pourquoi juste en dessous : ce qui manque pour créer un premier projet, pourquoi "
+            "Ouvrir Odoo attend, ce qui bloque la mise à jour complète.",
+            "Le bouton Installer n’apparaît plus sur un module qu’Odoo ne peut pas installer.",
+        ),
+    ),
+    (
+        "0.58.5",
+        "2026-12-03",
+        (
+            "Les fenêtres qui suppriment, désinstallent, neutralisent ou réinitialisent se présentent toutes de la "
+            "même façon : ce que fait l’action, ce qui sera perdu, puis un bouton qui dit exactement ce qu’il fait.",
+            "Désinstaller un module prévient que ses données seront effacées de la base.",
+            "Un double clic ne lance plus deux fois une copie ou une suppression de base : le bouton se verrouille "
+            "pendant l’envoi.",
+            "Supprimer une base : le nom à recopier est affiché, et un message dit quand il ne correspond pas encore.",
+        ),
+    ),
+    (
         "0.58.4",
         "2026-12-03",
         (

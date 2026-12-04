@@ -1,6 +1,6 @@
 {
   "name": "odoo-manager-next",
-  "version": "0.58.4",
+  "version": "0.58.6",
   "private": true,
   "engines": {
     "node": ">=22"
