@@ -253,8 +253,9 @@ export type ManagerSettings = {
   seasonal_decorations: boolean;
   /** Réglages PostgreSQL de chaque projet calculés d'après la mémoire et les processeurs de Docker. */
   tune_postgres?: boolean;
-  /** Projets allumés depuis plus de 8 heures arrêtés d'eux-mêmes. */
+  /** Projets allumés depuis plus de auto_stop_hours heures arrêtés d'eux-mêmes. */
   auto_stop_projects?: boolean;
+  auto_stop_hours?: 4 | 8 | 12;
   onboarding_completed: boolean;
   /** Ancien dossier de projets Windows choisi à la main ; vide : détection automatique. */
   legacy_workspace: string;

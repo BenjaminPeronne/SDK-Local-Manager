@@ -9,12 +9,14 @@ import type { Job, ManagerSettings, PerformanceReport, Toast } from "@/lib/types
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Notice } from "@/components/common/notice";
 import { ConfirmButton } from "@/components/settings/disk-usage-panel";
 import { SettingsGroup, SettingsSection } from "@/components/settings/settings-section";
 
 const APPLY_JOB_TITLE = "Donner plus de ressources à Docker Desktop";
 const GIB = 1024 ** 3;
+const AUTO_STOP_HOURS = [4, 8, 12] as const;
 
 /** Mémoire arrondie au Go : Docker annonce 1,9 Go pour 2 Go alloués. */
 function formatMemory(bytes: number | undefined) {
@@ -60,7 +62,10 @@ export function PerformancePanel({
   createJob: (action: string, payload?: Record<string, unknown>) => Promise<Job | null>;
   jobs: Job[];
   settingsDraft: ManagerSettings;
-  saveSetting: (key: "tune_postgres" | "auto_stop_projects", value: boolean) => void;
+  saveSetting: <K extends "tune_postgres" | "auto_stop_projects" | "auto_stop_hours">(
+    key: K,
+    value: NonNullable<ManagerSettings[K]>,
+  ) => void;
   pushToast: (kind: Toast["kind"], message: string) => void;
 }) {
   const [report, setReport] = useState<PerformanceReport | null>(null);
@@ -240,13 +245,35 @@ export function PerformancePanel({
           <span className="min-w-0">
             <span className="flex items-center gap-2 font-medium">
               <Power className="h-4 w-4 text-muted-foreground" />
-              Éteindre les projets allumés depuis plus de 8 heures
+              Éteindre les projets allumés depuis plus de {settingsDraft.auto_stop_hours ?? 8} heures
             </span>
             <span className="mt-1 block text-xs font-normal leading-relaxed text-muted-foreground">
               Un projet oublié ne continue pas à ralentir l’ordinateur. Rien n’est perdu : il suffit de le redémarrer.
             </span>
           </span>
         </label>
+        {(settingsDraft.auto_stop_projects ?? true) && (
+          <div className="ml-7 grid max-w-48 gap-1.5 text-sm font-medium">
+            <label htmlFor="auto-stop-hours">Éteindre au bout de</label>
+            <Select
+              value={String(settingsDraft.auto_stop_hours ?? 8)}
+              onValueChange={(value) =>
+                saveSetting("auto_stop_hours", Number(value) as NonNullable<ManagerSettings["auto_stop_hours"]>)
+              }
+            >
+              <SelectTrigger id="auto-stop-hours">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {AUTO_STOP_HOURS.map((hours) => (
+                  <SelectItem key={hours} value={String(hours)}>
+                    {hours} heures
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
         {report?.postgres && (settingsDraft.tune_postgres ?? true) && (
           <p className="text-xs text-muted-foreground">
             Réglages appliqués au démarrage : cache {report.postgres.shared_buffers.replace("MB", " Mo")}, construction

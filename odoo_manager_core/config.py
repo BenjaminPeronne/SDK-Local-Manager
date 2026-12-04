@@ -10,6 +10,8 @@ from .platform import wsl_path_context
 CONFIG_VERSION = 1
 INTERFACE_ICONS = {"manager", "local"}
 INTERFACE_LAYOUTS = {"classic", "refined"}
+# Durées proposées pour l'arrêt automatique des projets, en heures.
+AUTO_STOP_HOURS = (4, 8, 12)
 DEFAULT_API_PORT = 18765
 WINDOWS_DRIVE_PATH = re.compile(r"^([A-Za-z]):(?:[\\/](.*))?$")
 
@@ -114,8 +116,9 @@ class ManagerSettings:
     # Réglages PostgreSQL de chaque projet calculés d'après la mémoire et les processeurs de Docker
     # (odoo_manager_core/performance.py). Désactivé, le gestionnaire retire ceux qu'il avait posés.
     tune_postgres: bool = True
-    # Projets allumés depuis plus de 8 heures arrêtés d'eux-mêmes : ils ne restent pas à chauffer la machine.
+    # Projets allumés depuis plus de auto_stop_hours heures arrêtés d'eux-mêmes : ils ne restent pas à chauffer la machine.
     auto_stop_projects: bool = True
+    auto_stop_hours: int = 8
     onboarding_completed: bool = False
     # Ancien dossier de projets Windows, vu depuis la distribution (/mnt/c/...).
     # Renseigné au passage sous WSL : il sert à proposer la migration des projets.
@@ -151,6 +154,12 @@ class ManagerSettings:
         interface_icon = str(payload.get("interface_icon", "manager")).strip().lower()
         if interface_icon not in INTERFACE_ICONS:
             interface_icon = "manager"
+        try:
+            auto_stop_hours = int(payload.get("auto_stop_hours", 8))
+        except (TypeError, ValueError):
+            auto_stop_hours = 8
+        if auto_stop_hours not in AUTO_STOP_HOURS:
+            auto_stop_hours = 8
         interface_layout = str(payload.get("interface_layout", "refined")).strip().lower()
         if interface_layout not in INTERFACE_LAYOUTS:
             interface_layout = "refined"
@@ -175,6 +184,7 @@ class ManagerSettings:
             seasonal_decorations=bool(payload.get("seasonal_decorations", True)),
             tune_postgres=bool(payload.get("tune_postgres", True)),
             auto_stop_projects=bool(payload.get("auto_stop_projects", True)),
+            auto_stop_hours=auto_stop_hours,
             onboarding_completed=bool(payload.get("onboarding_completed", False)),
             legacy_workspace=normalize_legacy_workspace(payload.get("legacy_workspace", "")),
             migration_banner_dismissed=bool(payload.get("migration_banner_dismissed", False)),

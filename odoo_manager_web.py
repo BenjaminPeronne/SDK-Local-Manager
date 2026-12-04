@@ -6095,7 +6095,6 @@ def stop_project_job(job, project):
     project_service().stop_project(project, log=job.add)
 
 
-AUTO_STOP_AFTER_SECONDS = 8 * 60 * 60
 AUTO_STOP_CHECK_SECONDS = 10 * 60
 
 
@@ -6111,8 +6110,12 @@ def running_projects_started_at(projects):
     return performance.projects_started_at(output, projects) if code == 0 else {}
 
 
+def auto_stop_after_seconds():
+    return SETTINGS.auto_stop_hours * 60 * 60
+
+
 def auto_stop_projects(now=None):
-    """Arrête les projets allumés depuis plus de 8 heures, sauf ceux qu'une action occupe."""
+    """Arrête les projets allumés depuis plus de la durée choisie, sauf ceux qu'une action occupe."""
     if not SETTINGS.auto_stop_projects or not docker_available()[0]:
         return []
     now = time.time() if now is None else now
@@ -6121,10 +6124,13 @@ def auto_stop_projects(now=None):
         busy = {job.project for job in JOBS.values() if job.status in JOB_UNFINISHED_STATUSES}
     created = []
     for project, started_at in started.items():
-        if project in busy or now - started_at < AUTO_STOP_AFTER_SECONDS:
+        if project in busy or now - started_at < auto_stop_after_seconds():
             continue
         job = Job(f"Arrêter {project}", stop_project_job, (project,), project=project)
-        job.add("Arrêt automatique : projet allumé depuis plus de 8 heures (réglable dans les paramètres).")
+        job.add(
+            f"Arrêt automatique : projet allumé depuis plus de {SETTINGS.auto_stop_hours} heures"
+            " (réglable dans les paramètres)."
+        )
         created.append(job)
     return created
 
@@ -6165,7 +6171,7 @@ def project_resources_payload():
             "cpu_percent": round(docker_cpu / cpus, 1) if cpus else 0.0,
             "memory_percent": round(docker_used * 100 / memory, 1) if memory else 0.0,
         },
-        "auto_stop_after": AUTO_STOP_AFTER_SECONDS if SETTINGS.auto_stop_projects else None,
+        "auto_stop_after": auto_stop_after_seconds() if SETTINGS.auto_stop_projects else None,
         "projects": rows,
     }
 
@@ -9117,6 +9123,7 @@ INTERFACE_ONLY_SETTINGS = frozenset(
         "sticky_header",
         "seasonal_decorations",
         "tune_postgres",
+        "auto_stop_hours",
     }
 )
 

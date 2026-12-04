@@ -3565,7 +3565,29 @@ class DockerEventsWiringTests(unittest.TestCase):
             payload["projects"][0],
         )
         self.assertEqual((12.5, 18.8), (payload["docker"]["cpu_percent"], payload["docker"]["memory_percent"]))
-        self.assertEqual(web.AUTO_STOP_AFTER_SECONDS, payload["auto_stop_after"])
+        self.assertEqual(8 * 3600, payload["auto_stop_after"])
+
+    def test_automatic_stop_follows_the_chosen_duration(self):
+        now = 1_800_000_000
+        started = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now - 5 * 3600))
+        with (
+            patch.object(web, "docker_available", return_value=(True, "")),
+            patch.object(web, "project_dirs", return_value=["A"]),
+            patch.object(web, "container_statuses", return_value={"odoo-A": "running"}),
+            patch.object(web, "run_capture", return_value=(0, f"/odoo-A|{started}.1Z\n")),
+            patch.object(web, "JOBS", {}),
+        ):
+            for hours, stopped in ((4, True), (8, False)):
+                with (
+                    patch.object(web, "SETTINGS", ManagerSettings(auto_stop_hours=hours)),
+                    patch.object(web, "Job") as job,
+                ):
+                    web.auto_stop_projects(now=now)
+                self.assertEqual(stopped, job.called)
+
+    def test_unknown_automatic_stop_duration_falls_back_to_eight_hours(self):
+        self.assertEqual(8, ManagerSettings.from_dict({"auto_stop_hours": 3}, "/tmp").auto_stop_hours)
+        self.assertEqual(12, ManagerSettings.from_dict({"auto_stop_hours": "12"}, "/tmp").auto_stop_hours)
 
     def test_automatic_stop_can_be_turned_off(self):
         with patch.object(web, "SETTINGS", ManagerSettings(auto_stop_projects=False)), patch.object(web, "Job") as job:
