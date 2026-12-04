@@ -432,8 +432,23 @@ async function start() {
     });
     // `wsl --list` suffit pour choisir le backend et ne démarre pas la distribution : lire sa
     // version l'aurait démarrée avant même l'affichage de la fenêtre.
-    const distributions = await wsl.distributions().catch(() => []);
-    if (distributions.some((name) => name.toLowerCase() === wsl.distribution.toLowerCase())) {
+    // Service WSL endormi : la liste peut mettre plusieurs secondes, et la fenêtre l'attend. Au-delà de
+    // 5 s, le disque de notre distribution fait foi ; s'il ne démarre pas, onFallback reprend la main.
+    const listed = await Promise.race([
+      wsl.distributions().catch(() => []),
+      new Promise((resolve) => setTimeout(() => resolve(null), 5_000)),
+    ]);
+    const registered =
+      listed === null
+        ? fs.existsSync(path.join(wsl.installRoot, "ext4.vhdx"))
+        : listed.some((name) => name.toLowerCase() === wsl.distribution.toLowerCase());
+    if (listed === null) {
+      fs.appendFileSync(
+        path.join(logDir, "backend.log"),
+        `Liste WSL trop lente : environnement Linux ${registered ? "présent" : "absent"} d'après son disque.\n`,
+      );
+    }
+    if (registered) {
       const legacy = legacyWorkspace();
       fs.appendFileSync(path.join(logDir, "backend.log"), describeLegacyWorkspace(legacy) + "\n");
       options.command = (port, instance) => wsl.backendCommand(port, instance, legacy.mounted);
