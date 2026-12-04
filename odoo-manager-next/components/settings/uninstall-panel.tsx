@@ -5,6 +5,7 @@ import { Loader2, Trash2 } from "lucide-react";
 import { isJobUnfinished } from "@/lib/jobs";
 import type { Job, Toast } from "@/lib/types";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { ConfirmButton } from "@/components/settings/disk-usage-panel";
 
 /**
@@ -21,6 +22,9 @@ export function UninstallPanel({
   pushToast: (kind: Toast["kind"], message: string) => void;
 }) {
   const [deleteProjects, setDeleteProjects] = useState(false);
+  const [confirmWord, setConfirmWord] = useState("");
+  // Tout effacer sans retour possible : un double clic ne doit pas suffire.
+  const wordMissing = deleteProjects && confirmWord.trim().toUpperCase() !== "SUPPRIMER";
   const [jobId, setJobId] = useState<number | null>(null);
   const handled = useRef<number | null>(null);
   const job = jobs.find((entry) => entry.id === jobId);
@@ -29,8 +33,13 @@ export function UninstallPanel({
   useEffect(() => {
     if (!job || isJobUnfinished(job) || handled.current === job.id) return;
     handled.current = job.id;
-    if (job.status === "done") void window.sdkDesktop?.uninstall?.(deleteProjects);
-    else pushToast("error", "La désinstallation s’est arrêtée : regarde le détail dans l’activité.");
+    if (job.status === "done") {
+      // Les conteneurs sont déjà retirés : sans ce message, l'écran resterait sur « en cours ».
+      window.sdkDesktop?.uninstall?.(deleteProjects)?.catch(() => {
+        setJobId(null);
+        pushToast("error", "L’application n’a pas pu se retirer. Relance la désinstallation pour finir.");
+      });
+    } else pushToast("error", "La désinstallation s’est arrêtée : regarde le détail dans l’activité.");
   }, [job, deleteProjects, pushToast]);
 
   return (
@@ -55,7 +64,10 @@ export function UninstallPanel({
             className="mt-0.5"
             checked={deleteProjects}
             disabled={busy}
-            onCheckedChange={(checked) => setDeleteProjects(checked === true)}
+            onCheckedChange={(checked) => {
+              setDeleteProjects(checked === true);
+              setConfirmWord("");
+            }}
           />
           <span className="min-w-0">
             <span className="block font-medium">Supprimer aussi mes projets et leurs bases</span>
@@ -64,6 +76,26 @@ export function UninstallPanel({
             </span>
           </span>
         </label>
+        {deleteProjects && !busy && (
+          <div className="grid gap-1.5">
+            <label htmlFor="uninstall-confirm-word" className="text-sm font-medium">
+              Pour confirmer, écris <span className="font-mono">SUPPRIMER</span>
+            </label>
+            <Input
+              id="uninstall-confirm-word"
+              value={confirmWord}
+              onChange={(event) => setConfirmWord(event.target.value)}
+              aria-describedby="uninstall-confirm-hint"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              className="max-w-xs"
+            />
+            <p id="uninstall-confirm-hint" className="text-xs text-muted-foreground">
+              Tous les projets et leurs bases seront effacés de cet ordinateur. Impossible de les récupérer ensuite.
+            </p>
+          </div>
+        )}
         <div>
           {busy ? (
             <span className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -74,6 +106,7 @@ export function UninstallPanel({
               label="Désinstaller"
               confirmLabel={deleteProjects ? "Confirmer : tout supprimer" : "Confirmer la désinstallation"}
               icon={<Trash2 className="h-4 w-4" />}
+              disabled={wordMissing}
               onConfirm={() =>
                 void createJob("uninstall", { delete_projects: deleteProjects }).then((created) =>
                   setJobId(created?.id ?? null),
