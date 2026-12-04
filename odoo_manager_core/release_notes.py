@@ -13,6 +13,19 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.59.1",
+        "2026-12-03",
+        (
+            "L’application reste fluide pendant le journal Odoo en direct et pendant les actions : l’écran ne se "
+            "redessine plus en continu, et seules les 1 000 dernières lignes d’une action s’affichent (« Copier » "
+            "garde tout).",
+            "Les onglets Modules et Bases s’ouvrent plus vite, et la préparation d’une mise à jour ne vérifie plus "
+            "que la base concernée.",
+            "L’application démarre plus légère, et sous Windows sa fenêtre n’attend plus l’environnement Linux plus "
+            "de quelques secondes.",
+        ),
+    ),
+    (
         "0.59.0",
         "2026-12-03",
         (
