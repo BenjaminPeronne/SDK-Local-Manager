@@ -46,24 +46,38 @@ start_backend() {
     return
   fi
 
+  # Port tenu par un service qui refuse notre jeton (l'application installee, un ancien backend) :
+  # on prend un port libre plutot que d'echouer.
+  if lsof -tiTCP:"$BACKEND_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+    BACKEND_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+    BACKEND_URL="http://$BACKEND_HOST:$BACKEND_PORT"
+    echo "Port de l'API deja pris (application installee ouverte ?) : utilisation du port $BACKEND_PORT."
+  fi
+
   BACKEND_STARTED=1
   echo "Demarrage backend Python: $BACKEND_URL"
   (
     cd "$SCRIPT_DIR"
-    ODOO_MANAGER_API_TOKEN="$ODOO_MANAGER_API_TOKEN" nohup python3 -u odoo_manager_web.py > .odoo_manager_web.log 2>&1 < /dev/null &
+    ODOO_MANAGER_API_TOKEN="$ODOO_MANAGER_API_TOKEN" ODOO_GUI_HOST="$BACKEND_HOST" ODOO_GUI_PORT="$BACKEND_PORT" \
+      nohup python3 -u odoo_manager_web.py > .odoo_manager_web.log 2>&1 < /dev/null &
     echo $! > "$BACKEND_PID_FILE"
   )
 
+  backend_pid="$(cat "$BACKEND_PID_FILE")"
   i=0
-  while [ "$i" -lt 20 ]; do
+  while [ "$i" -lt 60 ]; do
     if backend_ready; then
       return
+    fi
+    if ! kill -0 "$backend_pid" 2>/dev/null; then
+      break
     fi
     sleep 0.5
     i=$((i + 1))
   done
 
-  echo "Backend Python indisponible. Voir: $SCRIPT_DIR/.odoo_manager_web.log" >&2
+  echo "Backend Python indisponible. Fin du journal ($SCRIPT_DIR/.odoo_manager_web.log) :" >&2
+  tail -n 20 "$SCRIPT_DIR/.odoo_manager_web.log" >&2 || true
   exit 1
 }
 
@@ -75,6 +89,15 @@ case "${1:-}" in
     pids="$(lsof -tiTCP:"$FRONTEND_PORT" -sTCP:LISTEN 2>/dev/null || true)"
     if [ -n "$pids" ]; then
       echo "$pids" | xargs kill 2>/dev/null || true
+    fi
+    # Sans ca, --background reutilisait l'ancien backend et le code Python n'etait jamais recharge.
+    if [ -f "$BACKEND_PID_FILE" ]; then
+      backend_pid="$(cat "$BACKEND_PID_FILE")"
+      # Le numero a pu etre repris par un autre programme depuis.
+      if ps -p "$backend_pid" -o command= 2>/dev/null | grep -q odoo_manager_web; then
+        kill "$backend_pid" 2>/dev/null || true
+      fi
+      rm -f "$BACKEND_PID_FILE"
     fi
     exit 0
     ;;
