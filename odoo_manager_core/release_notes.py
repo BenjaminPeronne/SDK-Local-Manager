@@ -13,6 +13,15 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.58.4",
+        "2026-12-03",
+        (
+            "Pour supprimer aussi tes projets en désinstallant, il faut écrire SUPPRIMER : un double clic ne suffit plus.",
+            "Si l’application n’arrive pas à se retirer à la fin de la désinstallation, un message le dit.",
+            "Le bouton Arrêter interrompt aussi l’attente du serveur de bases de données après un arrêt brutal.",
+        ),
+    ),
+    (
         "0.58.3",
         "2026-12-03",
         (
