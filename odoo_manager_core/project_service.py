@@ -364,7 +364,7 @@ ODOO_LEGACY_DSN_TRACE = re.compile(
 ODOO_NON_SERVER_PROCESS_PATTERN = r"--stop-after-init|--no-http|odoo(-bin)? +shell( |$)"
 ODOO_SERVER_STATE_SCRIPT = (
     "if command -v ps >/dev/null 2>&1; then processes=$(ps -eo args); "
-    "else processes=$(for f in /proc/[0-9]*/cmdline; do tr '\\000' ' ' <\"$f\" 2>/dev/null; echo; done); fi; "
+    "else processes=$(for f in /proc/[0-9]*/cmdline; do tr '\\000' ' ' 2>/dev/null <\"$f\"; echo; done); fi; "
     f"if printf '%s\\n' \"$processes\" | grep -E '{ODOO_SERVER_PROCESS_PATTERN}' "
     f"| grep -Evq -- '{ODOO_NON_SERVER_PROCESS_PATTERN}'; then echo '{ODOO_STATE_MARKER}running'; "
     f'elif [ -f {ODOO_STARTUP_STATUS} ]; then echo "{ODOO_STATE_MARKER}exited:$(head -n 1 {ODOO_STARTUP_STATUS})"; '
@@ -382,7 +382,7 @@ POSTGRES_DATA_DIR = "${PGDATA:-/var/lib/postgresql/data}"
 # soit plusieurs dizaines de Go qu'Odoo n'efface jamais. Rien n'est touché pendant qu'un psql
 # tourne, ni ce qu'un processus garde ouvert, ni ce qui a moins de 10 minutes.
 ODOO_RESTORE_LEFTOVERS_SCRIPT = r"""
-for f in /proc/[0-9]*/cmdline; do tr '\000' ' ' <"$f" 2>/dev/null; echo; done \
+for f in /proc/[0-9]*/cmdline; do tr '\000' ' ' 2>/dev/null <"$f"; echo; done \
   | grep -Eq '^([^ ]*/)?(psql|pg_restore) ' && exit 0
 find /tmp -maxdepth 1 -name 'tmp*' -mmin +10 2>/dev/null | while IFS= read -r entry; do
   if [ -d "$entry" ]; then
@@ -445,6 +445,8 @@ TRAEFIK_RUNTIME_HEADER = """# Généré par Odoo Manager à partir de {base}
 # Surcharge `ports: !override` des versions précédentes, réservée à Compose 2.24.4 et suivants.
 LEGACY_TRAEFIK_OVERRIDE = "traefik-loopback.compose.yml"
 TRAEFIK_PORT_WAIT_SECONDS = 15
+# Traefik tout juste démarré coupe les connexions une fraction de seconde (mesuré : 0,2 s sous Linux).
+TRAEFIK_START_GRACE_SECONDS = 5
 # Délai laissé au fournisseur Docker de Traefik pour publier une route avant de chercher une cause certaine.
 TRAEFIK_ROUTE_DIAGNOSIS_SECONDS = 20
 
@@ -1248,7 +1250,7 @@ class ProjectService:
         if code != 0:
             raise RuntimeError("Impossible de démarrer Traefik.")
         self.announce_traefik(self.traefik_instance(refresh=True), log=log)
-        self.ensure_traefik_port_reachable(log=log)
+        self.ensure_traefik_port_reachable(log=log, grace=TRAEFIK_START_GRACE_SECONDS)
 
     def reusable_traefik(self, foreign, ports, log=None):
         """Instance Traefik déjà démarrée hors du dossier configuré et capable de servir les projets."""
@@ -1503,7 +1505,7 @@ class ProjectService:
             return result if isinstance(result, tuple) else (result, "")
         return self.http_probe_result(url, timeout=5)
 
-    def ensure_traefik_port_reachable(self, log=None, sleep=None):
+    def ensure_traefik_port_reachable(self, log=None, sleep=None, grace=0):
         """Répare la redirection de port de Docker Desktop quand Traefik tourne sans répondre.
 
         Docker Desktop perd la redirection du port quand Traefik est recréé avec une autre
@@ -1514,6 +1516,12 @@ class ProjectService:
             return True
         sleep = sleep or jobs.sleep
         status, reason = self.traefik_port_probe()
+        # `grace` : Traefik vient de démarrer, une connexion coupée ne prouve pas encore une redirection perdue.
+        for _ in range(grace * 4):
+            if status or reason not in {"refused", "reset"}:
+                break
+            sleep(0.25)
+            status, reason = self.traefik_port_probe()
         container = self.traefik_container_name()
         if status or reason not in {"refused", "reset"} or self.container_status(container) != "running":
             return bool(status)

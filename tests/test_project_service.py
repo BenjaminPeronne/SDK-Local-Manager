@@ -471,6 +471,14 @@ class ProjectServiceTests(unittest.TestCase):
         self.assertTrue(service.ensure_traefik_port_reachable(log=lambda _line: None, sleep=lambda _seconds: None))
         self.assertFalse(any("restart" in command for command, _cwd in self.runner.streams))
 
+    def test_freshly_started_traefik_gets_time_to_listen_before_any_restart(self):
+        self.runner.statuses = {"traefik": "running"}
+        results = iter([(0, "reset"), (0, "refused"), (404, "")])
+        service = ProjectService(self.settings, self.root, runner=self.runner, http_probe=lambda _url: next(results))
+
+        self.assertTrue(service.ensure_traefik_port_reachable(log=lambda _line: None, sleep=lambda _s: None, grace=5))
+        self.assertFalse(any("restart" in command for command, _cwd in self.runner.streams))
+
     def test_traefik_blind_to_a_correct_project_is_restarted_once(self):
         # Traefik 3.6 : son fournisseur Docker peut cesser de suivre les démarrages sans rien journaliser.
         restarted = []

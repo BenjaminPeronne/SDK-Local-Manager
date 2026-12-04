@@ -42,7 +42,7 @@ def container_kill_script(token, signal):
         "found=1; "
         "for directory in /proc/[0-9]*; do "
         'pid=${directory#/proc/}; [ "$pid" = "$$" ] && continue; '
-        f'if tr "\\000" "\\n" < "$directory/environ" 2>/dev/null | grep -qxF {marker}; then '
+        f'if tr "\\000" "\\n" 2>/dev/null < "$directory/environ" | grep -qxF {marker}; then '
         f'kill -{signal} "$pid" 2>/dev/null; found=0; fi; '
         "done; exit $found"
     )
