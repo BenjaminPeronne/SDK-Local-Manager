@@ -13,6 +13,15 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.61.1",
+        "2026-12-07",
+        (
+            "Quand la dernière version d’un paquet Python installé automatiquement ne fonctionne pas avec le "
+            "Python du projet, une version plus ancienne est installée à sa place : la base s’ouvre au lieu "
+            "de rester en erreur.",
+        ),
+    ),
+    (
         "0.61.0",
         "2026-12-07",
         (
