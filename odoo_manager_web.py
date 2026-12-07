@@ -6939,7 +6939,8 @@ def module_command_job(job, flag, project, db_name, modules, overwrite_translati
                     project, db_name, conflict, data_conflicts.addons_paths(command_log), log=job.add
                 ):
                     continue
-            import_name = missing_python_import(message)
+            # Le message n'a que la dernière ligne ; la ligne d'import, utile pour « google », est dans le journal.
+            import_name = missing_python_import(f"{message}\n{command_log}")
             package = python_package_for_import(import_name) if import_name else ""
             extension = missing_postgres_extension(message)
 
@@ -6977,7 +6978,7 @@ def module_command_job(job, flag, project, db_name, modules, overwrite_translati
             # « type "vector" does not exist » ressemble à un modèle sans code : ne pas accuser les
             # modules absents d'un échec qui vient de l'extension.
             hint = "" if extension else missing_code_failure_hint(project, db_name, message)
-            hint = hint or external_dependency_failure_hint(message)
+            hint = hint or external_dependency_failure_hint(f"{message}\n{command_log}")
             if hint:
                 job.add(hint)
                 raise (OdooError if isinstance(exc, OdooError) else RuntimeError)(f"{exc} {hint}") from exc

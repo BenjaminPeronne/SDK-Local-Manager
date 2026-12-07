@@ -2311,7 +2311,13 @@ class ModuleFailureHintTests(unittest.TestCase):
             "ModuleNotFoundError: No module named 'google'"
         )
 
-        self.assertEqual("google.oauth2", web.missing_python_import(message))
+        self.assertEqual("google-auth", web.python_package_for_import(web.missing_python_import(message)))
+        genai = (
+            '  File "/home/odoo/srv/server/addons/dev_scripter/models/gemini_ups.py", line 11, in <module>\n'
+            "    from google import genai\n"
+            "ModuleNotFoundError: No module named 'google'"
+        )
+        self.assertEqual("google-genai", web.python_package_for_import(web.missing_python_import(genai)))
         self.assertEqual("google-auth", web.python_package_for_import("google.oauth2"))
         self.assertEqual("google-cloud-storage", web.python_package_for_import("google.cloud.storage"))
         self.assertEqual("google-cloud-storage", web.python_package_for_import(

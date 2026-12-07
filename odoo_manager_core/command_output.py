@@ -138,7 +138,10 @@ PIP_PACKAGE_ALIASES = {
 # « google » est un espace de noms partagé par plusieurs paquets PyPI : le paquet « google » ne fournit
 # aucun d'eux. Le nom complet se lit dans la ligne d'import du traceback.
 NAMESPACE_IMPORT_ROOTS = {"google"}
-NAMESPACE_IMPORT_LINE_RE = re.compile(r"^\s*(?:from|import)\s+(?P<name>google(?:\.\w+)+)", re.MULTILINE)
+NAMESPACE_IMPORT_LINE_RE = re.compile(
+    r"^\s*(?:from\s+(?P<package>google(?:\.\w+)*)\s+import\s+(?P<member>\w+)|import\s+(?P<module>google(?:\.\w+)+))",
+    re.MULTILINE,
+)
 
 
 # Extension PostgreSQL (ex. pgvector pour l'IA) que le rôle applicatif odoo n'a pas le droit de
@@ -194,8 +197,12 @@ def missing_python_import(message):
     if root in NAMESPACE_IMPORT_ROOTS:
         if "." in name:
             return name
-        imports = NAMESPACE_IMPORT_LINE_RE.findall(message)
-        return imports[-1] if imports else root
+        imports = list(NAMESPACE_IMPORT_LINE_RE.finditer(message))
+        if not imports:
+            return root
+        # « from google import genai » vise google.genai ; « import google.cloud.storage » est déjà complet.
+        last = imports[-1]
+        return last.group("module") or f"{last.group('package')}.{last.group('member')}"
     return root
 
 
