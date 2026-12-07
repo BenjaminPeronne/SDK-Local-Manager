@@ -13,6 +13,15 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.60.1",
+        "2026-12-07",
+        (
+            "Quand un module demande un autre module absent du projet, l’installation s’arrête avant de couper "
+            "Odoo et dit quel module décocher.",
+            "Le menu « Ajouter des modules » propose de nouveau « Ajouter un pauvre zip ».",
+        ),
+    ),
+    (
         "0.60.0",
         "2026-12-07",
         (
