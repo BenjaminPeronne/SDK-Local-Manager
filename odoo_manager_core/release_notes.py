@@ -13,6 +13,14 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.61.0",
+        "2026-12-07",
+        (
+            "Dans les réglages d’un projet, tu peux choisir une version de Python plus récente quand un module "
+            "la demande : la base s’ouvre au lieu de rester en erreur.",
+        ),
+    ),
+    (
         "0.60.2",
         "2026-12-07",
         (
