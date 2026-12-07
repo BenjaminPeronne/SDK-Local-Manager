@@ -13,6 +13,14 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.60.2",
+        "2026-12-07",
+        (
+            "Quand une base a besoin d’un outil Google (Drive, Cloud, connexion Google…), le bon paquet est "
+            "installé automatiquement : la base s’ouvre au lieu de rester en erreur.",
+        ),
+    ),
+    (
         "0.60.1",
         "2026-12-07",
         (
