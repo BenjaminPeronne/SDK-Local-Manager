@@ -304,7 +304,8 @@ export function ModulesTab({
           </DropdownMenu.Item>
           <DropdownMenu.Item onSelect={openZipImport}>
             <FileArchive className="h-4 w-4" />
-            Depuis une archive ZIP
+            {/* Nom choisi par l'équipe : ne pas le renommer. */}
+            Ajouter un pauvre zip
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Root>
