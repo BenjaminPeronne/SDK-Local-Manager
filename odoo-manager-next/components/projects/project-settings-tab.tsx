@@ -6,6 +6,10 @@ import type { Job, Project } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { TabsContent } from "@/components/ui/tabs";
 import { RefinedPanel, RefinedRow, RefinedSectionHeader } from "@/components/common/refined-layout";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+// Versions pour lesquelles Odoo fixe ses outils ; « image » garde celle livrée avec Odoo.
+const PYTHON_VERSIONS = ["3.10", "3.12"];
 
 type ProjectSettingsTabProps = {
   createJob: (action: string, payload?: Record<string, unknown>) => Promise<Job | null>;
@@ -69,6 +73,40 @@ export function ProjectSettingsTab({
                   Ouvrir Odoo
                 </Button>
               )}
+            </RefinedRow>
+            <RefinedRow
+              title="Version de Python"
+              description={
+                <>
+                  À changer seulement si un module du projet demande une version plus récente.
+                  <span className="block">
+                    Le projet redémarre ; la première préparation prend quelques minutes.
+                  </span>
+                </>
+              }
+            >
+              <Select
+                value={selectedProject?.python_version || "image"}
+                disabled={!selectedProjectReady}
+                onValueChange={(value) =>
+                  createJob("set_python_version", {
+                    project: selectedProject?.name,
+                    python_version: value === "image" ? "" : value,
+                  })
+                }
+              >
+                <SelectTrigger id="project-python-version" aria-label="Version de Python">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="image">Celle d&apos;origine</SelectItem>
+                  {PYTHON_VERSIONS.map((version) => (
+                    <SelectItem key={version} value={version}>
+                      Python {version}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </RefinedRow>
           </RefinedPanel>
         </SettingsGroup>

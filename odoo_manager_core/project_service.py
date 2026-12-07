@@ -403,6 +403,55 @@ done
 # Copie de init/requirements_pip.txt du projet, lue par pip dans le conteneur Odoo.
 CONTAINER_PIP_REQUIREMENTS = "/tmp/odoo-manager-requirements_pip.txt"
 ODOO_PYTHON_PREFIX = 'py=/home/_venv/bin/python; [ -x "$py" ] || py=python3; '
+# Versions proposées : celles pour lesquelles Odoo fixe ses paquets (Ubuntu Jammy et Noble).
+PYTHON_VERSIONS = ("3.10", "3.12")
+PYTHON_OVERRIDE_MARKER = "# Géré par le gestionnaire Odoo : version de Python choisie dans les réglages du projet."
+PYTHON_IMAGE_RE = re.compile(r"^\s*image:\s*[\"']?(\S*docker-odoo\S*?)[\"']?\s*$", re.MULTILINE)
+PYTHON_OVERRIDE_IMAGE_RE = re.compile(r"^\s*image:\s*(\S+)-py(\d+\.\d+)\s*$", re.MULTILINE)
+# Lignes du requirements.txt d'Odoo retenues pour le nouveau Python mais pas pour celui de l'image
+# (Werkzeug 2.0.2 au lieu de 0.16.1 en 3.10…) : elles remplacent les versions de l'image, et
+# s'ajoutent quand l'image ne les a pas (lxml-html-clean en 3.12).
+PYTHON_OVERRIDES_SCRIPT = """import sys
+from pip._vendor.packaging.requirements import Requirement
+def environment(version):
+    return {"python_version": version, "python_full_version": version + ".0"}
+target = environment(sys.argv[2])
+# Sans troisième argument : le Python qui exécute le script, celui de l'image.
+current = environment(sys.argv[3]) if len(sys.argv) > 3 else None
+for line in open(sys.argv[1], encoding="utf-8"):
+    text = line.split("#", 1)[0].strip()
+    try:
+        requirement = Requirement(text)
+    except Exception:
+        continue
+    if requirement.marker and requirement.marker.evaluate(target) and not requirement.marker.evaluate(current):
+        print(text)
+"""
+# shortcut: uv « latest », à figer sur une version si une mise à jour d'uv casse la construction.
+PYTHON_DOCKERFILE = """ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+ARG PYTHON_VERSION
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+COPY odoo-requirements.txt overrides.py /tmp/python-image/
+RUN ${PYTHON_VENV_PATH}/bin/pip freeze --exclude-editable > /tmp/python-image/freeze.txt \\
+ && ${PYTHON_VENV_PATH}/bin/python /tmp/python-image/overrides.py /tmp/python-image/odoo-requirements.txt \\
+    ${PYTHON_VERSION} > /tmp/python-image/overrides.txt \\
+ && UV_PYTHON_INSTALL_DIR=/opt/python uv python install ${PYTHON_VERSION} \\
+ && rm -rf ${PYTHON_VENV_PATH} \\
+ && UV_PYTHON_INSTALL_DIR=/opt/python uv venv --seed --python ${PYTHON_VERSION} ${PYTHON_VENV_PATH} \\
+ && uv pip install --python ${PYTHON_VENV_PATH}/bin/python -r /tmp/python-image/freeze.txt \\
+    -r /tmp/python-image/overrides.txt --override /tmp/python-image/overrides.txt \\
+ && chown -R root:venv ${PYTHON_VENV_PATH} && chmod -R +220 ${PYTHON_VENV_PATH} \\
+ && rm -rf /tmp/python-image /root/.cache
+"""
+
+
+def python_image_tag(base_image, version):
+    """sudokeys/docker-odoo-local:15.0 → sdk-local-manager/docker-odoo-local:15.0-py3.10"""
+    name, _, tag = base_image.rpartition(":")
+    return f"sdk-local-manager/{name.rsplit('/', 1)[-1]}:{tag}-py{version}"
+
+
 # Noms d'import (ou de distribution) introuvables pour l'interpréteur d'Odoo, un par ligne.
 MISSING_PYTHON_MODULES_SCRIPT = """import importlib.util, sys
 missing = []
@@ -1732,6 +1781,8 @@ class ProjectService:
                     missing_images.append(image)
             self.log(log_output, line)
 
+        # L'image au Python choisi n'existe que sur ce poste : un nettoyage Docker l'a peut-être retirée.
+        self.ensure_python_image(project, log=log_output)
         stale_mounts = self.stale_macos_localtime_mounts(path)
         stale_networks = self.stale_container_networks(path)
         moved = self.moved_project_containers(path)
@@ -4594,6 +4645,13 @@ print("ODOO_MANAGER_NEUTRALIZATION_DONE")
         code = self.stream(self.docker("compose", "pull"), cwd=path, log=log)
         if code != 0:
             raise RuntimeError(f"Docker pull impossible pour {project}.")
+        python_version = self.project_python_version(project)
+        if python_version:
+            # Compose ignore l'image locale : la base est récupérée puis l'image reconstruite dessus.
+            base_image = self.odoo_base_image(project)
+            if self.stream(self.docker("pull", base_image), cwd=path, log=log) != 0:
+                raise RuntimeError(f"Docker pull impossible pour {project}.")
+            self.build_python_image(project, base_image, python_version, log=log)
 
         self.log(log, "Redémarrage compose...")
         self.compose_up_project(project, path, log=log, recreate_changed=True)
@@ -4601,15 +4659,116 @@ print("ODOO_MANAGER_NEUTRALIZATION_DONE")
         # nouvelle image peut trier le texte autrement.
         self.trust_pgvector_extension(project, log=log)
         self.refresh_collation_versions(project, log=log)
-        # Un conteneur recréé sur la nouvelle image repart sans serveur Odoo : il est relancé
-        # s'il tournait avant la mise à jour.
+        self.restart_odoo_if_it_was_serving(project, odoo_was_serving, log=log)
+        self.log(log, f"Mise à jour terminée: {project}")
+
+    def restart_odoo_if_it_was_serving(self, project, odoo_was_serving, log=None):
+        # Un conteneur recréé sur une nouvelle image repart sans serveur Odoo : il est relancé
+        # s'il tournait avant.
+        container = f"odoo-{project}"
         if odoo_was_serving and self.odoo_server_state(container) != "running":
             self.log(log, "Nouvelle image appliquée : relance du serveur Odoo...")
             self.wait_for_container(container, log=log)
             self.wait_for_odoo_container_initialization(container, log=log)
             self.start_odoo_server(project, log=log)
             self.wait_project_http(project, log=log)
-        self.log(log, f"Mise à jour terminée: {project}")
+
+    def python_override_path(self, project):
+        compose = self.compose_file(project)
+        if not compose:
+            return None
+        # Fichier lu d'office par Docker Compose à côté du fichier principal : aucun appel à changer.
+        return compose.with_name(f"{compose.stem}.override{compose.suffix}")
+
+    def project_python_version(self, project):
+        """Version de Python choisie dans les réglages du projet ; vide : celle de l'image."""
+        override = self.python_override_path(project)
+        try:
+            match = PYTHON_OVERRIDE_IMAGE_RE.search(override.read_text(encoding="utf-8")) if override else None
+        except OSError:
+            return ""
+        return match.group(2) if match else ""
+
+    def odoo_base_image(self, project):
+        compose = self.compose_file(project)
+        match = PYTHON_IMAGE_RE.search(compose.read_text(encoding="utf-8")) if compose else None
+        if not match:
+            raise RuntimeError(
+                "Ce projet n'utilise pas l'image Odoo de Sudokeys : impossible de changer sa version de Python."
+            )
+        return match.group(1)
+
+    def build_python_image(self, project, base_image, version, log=None):
+        context = self.workspace / ".odoo_manager_runtime" / "python-image"
+        context.mkdir(parents=True, exist_ok=True)
+        (context / "Dockerfile").write_text(PYTHON_DOCKERFILE, encoding="utf-8")
+        (context / "overrides.py").write_text(PYTHON_OVERRIDES_SCRIPT, encoding="utf-8")
+        requirements = self.project_path(project) / "odoo" / "odoo" / "requirements.txt"
+        try:
+            text = requirements.read_text(encoding="utf-8")
+        except OSError:
+            text = ""
+        (context / "odoo-requirements.txt").write_text(text, encoding="utf-8")
+        tag = python_image_tag(base_image, version)
+        self.log(log, f"Préparation d'Odoo avec Python {version} (quelques minutes la première fois)...")
+        code = self.stream(
+            self.docker(
+                "build",
+                "--build-arg",
+                f"BASE_IMAGE={base_image}",
+                "--build-arg",
+                f"PYTHON_VERSION={version}",
+                "-t",
+                tag,
+                ".",
+            ),
+            cwd=context,
+            log=log,
+        )
+        if code != 0:
+            raise RuntimeError(
+                f"Impossible de préparer Odoo avec Python {version} : certains outils du projet ne "
+                "s'installent pas avec cette version. Le projet garde sa version actuelle."
+            )
+        return tag
+
+    def ensure_python_image(self, project, log=None):
+        version = self.project_python_version(project)
+        if not version:
+            return
+        base_image = self.odoo_base_image(project)
+        code, _output = self.capture(self.docker("image", "inspect", python_image_tag(base_image, version)), timeout=15)
+        if code != 0:
+            self.build_python_image(project, base_image, version, log=log)
+
+    def set_python_version(self, project, version, log=None):
+        """Change la version de Python d'Odoo pour ce projet ; vide revient à celle de l'image."""
+        version = str(version or "").strip()
+        if version and version not in PYTHON_VERSIONS:
+            raise ValueError(f"Version de Python non proposée : {version}.")
+        override = self.python_override_path(project)
+        if not override:
+            raise RuntimeError(f"Projet introuvable ou sans fichier compose: {project}")
+        if override.exists() and PYTHON_OVERRIDE_MARKER not in override.read_text(encoding="utf-8"):
+            raise RuntimeError(
+                f"Le projet a déjà un fichier {override.name} écrit à la main : le gestionnaire ne le remplace pas."
+            )
+        container = f"odoo-{project}"
+        odoo_was_serving = self.odoo_server_state(container) == "running"
+        if version:
+            base_image = self.odoo_base_image(project)
+            # Construite avant d'écrire le réglage : un échec laisse le projet tel quel.
+            tag = self.build_python_image(project, base_image, version, log=log)
+            override.write_text(
+                f"{PYTHON_OVERRIDE_MARKER}\nservices:\n  {container}:\n    image: {tag}\n    pull_policy: never\n",
+                encoding="utf-8",
+            )
+            self.log(log, f"Odoo utilisera Python {version}.")
+        else:
+            override.unlink(missing_ok=True)
+            self.log(log, "Odoo utilisera la version de Python d'origine.")
+        self.compose_up_project(project, self.project_path(project), log=log, recreate_changed=True)
+        self.restart_odoo_if_it_was_serving(project, odoo_was_serving, log=log)
 
     def update_all_projects(self, log=None):
         for project in self.list_projects():

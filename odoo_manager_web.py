@@ -334,6 +334,7 @@ API_ACTIONS = (
     "stop_project",
     "set_offline",
     "set_online",
+    "set_python_version",
     "switch_repository_branch",
     "uninstall_module",
     "update_all",
@@ -3272,6 +3273,7 @@ def overview(docker=None, databases_max_age=None, odoo_servers_max_age=None):
     running_odoo = [project for project in project_names if statuses.get(f"odoo-{project}") == "running"]
     odoo_servers = overview_odoo_servers(running_odoo, odoo_servers_max_age)
     projects = []
+    service = project_service()
     for project in project_names:
         odoo_status = statuses.get(f"odoo-{project}", "absent") if docker_ok else "docker off"
         pg_status = statuses.get(f"postgresql-{project}", "absent") if docker_ok else "docker off"
@@ -3285,6 +3287,7 @@ def overview(docker=None, databases_max_age=None, odoo_servers_max_age=None):
             {
                 "name": project,
                 "odoo_version": project_odoo_version(project),
+                "python_version": service.project_python_version(project),
                 "odoo_status": odoo_status,
                 # Conteneur démarré, serveur Odoo absent : Traefik répondrait 502 Bad Gateway.
                 "odoo_server": odoo_servers.get(project),
@@ -4371,6 +4374,11 @@ def start_project_job(job, project):
         project_service().start_project(project, log=job.add)
     finally:
         invalidate_traefik_detection()
+
+
+def set_python_version_job(job, project, version):
+    project = validate_project(project)
+    project_service().set_python_version(project, version, log=job.add)
 
 
 def update_project_job(job, project):
@@ -9914,6 +9922,12 @@ JOB_ACTIONS = {
         resources={"mobile"},
     ),
     "update_project": project_job("MAJ projet {project}", update_project_job),
+    "set_python_version": lambda payload: Job(
+        f"Version de Python de {payload_project(payload)}",
+        set_python_version_job,
+        (payload_project(payload), str(payload.get("python_version") or "")),
+        project=payload_project(payload),
+    ),
     "update_all": lambda _payload: Job("MAJ tous les projets", update_all_projects_job, resources={"*"}),
     "update_all_modules": update_all_modules_action,
     "update_imported_modules": database_modules_job(

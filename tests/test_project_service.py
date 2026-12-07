@@ -1,4 +1,5 @@
 import io
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -14,6 +15,7 @@ from odoo_manager_core.project_service import (
     ODOO_STARTUP_STATUS,
     ODOO_STATE_MARKER,
     PGVECTOR_IMAGE_REQUIRED_MESSAGE,
+    PYTHON_OVERRIDES_SCRIPT,
     MissingPythonDependency,
     NeutralizationRestartError,
     OdooError,
@@ -2158,6 +2160,94 @@ class ProjectServiceTests(unittest.TestCase):
             self.service.update_project("DEMO", log=lambda _line: None)
 
         start_server.assert_not_called()
+
+    def write_sudokeys_compose(self):
+        (self.project_path / "compose.yml").write_text(
+            "services:\n  odoo-DEMO:\n    image: sudokeys/docker-odoo-local:15.0\n", encoding="utf-8"
+        )
+
+    def test_python_version_is_built_then_written_beside_the_compose_file(self):
+        self.write_sudokeys_compose()
+
+        self.service.set_python_version("DEMO", "3.10", log=lambda _line: None)
+
+        commands = [command for command, _cwd in self.runner.streams]
+        build = next(command for command in commands if "build" in command)
+        self.assertIn("BASE_IMAGE=sudokeys/docker-odoo-local:15.0", build)
+        self.assertIn("sdk-local-manager/docker-odoo-local:15.0-py3.10", build)
+        override = (self.project_path / "compose.override.yml").read_text(encoding="utf-8")
+        self.assertIn("image: sdk-local-manager/docker-odoo-local:15.0-py3.10", override)
+        self.assertIn("pull_policy: never", override)
+        self.assertEqual(self.service.project_python_version("DEMO"), "3.10")
+        # Le conteneur Odoo est recréé sur la nouvelle image.
+        self.assertTrue(has_command_tail(commands, ["compose", "up", "-d"]))
+
+    def test_python_version_build_failure_leaves_the_project_unchanged(self):
+        self.write_sudokeys_compose()
+        self.runner.stream_codes = [1]
+
+        with self.assertRaisesRegex(RuntimeError, "garde sa version actuelle"):
+            self.service.set_python_version("DEMO", "3.10", log=lambda _line: None)
+
+        self.assertFalse((self.project_path / "compose.override.yml").exists())
+        self.assertEqual(self.service.project_python_version("DEMO"), "")
+
+    def test_python_version_back_to_the_image_removes_the_override(self):
+        self.write_sudokeys_compose()
+        self.service.set_python_version("DEMO", "3.10", log=lambda _line: None)
+
+        self.service.set_python_version("DEMO", "", log=lambda _line: None)
+
+        self.assertFalse((self.project_path / "compose.override.yml").exists())
+
+    def test_python_version_never_replaces_a_hand_written_override(self):
+        self.write_sudokeys_compose()
+        (self.project_path / "compose.override.yml").write_text("services: {}\n", encoding="utf-8")
+
+        with self.assertRaisesRegex(RuntimeError, "écrit à la main"):
+            self.service.set_python_version("DEMO", "3.10", log=lambda _line: None)
+
+    def test_python_version_rejects_versions_that_are_not_offered(self):
+        with self.assertRaises(ValueError):
+            self.service.set_python_version("DEMO", "2.7", log=lambda _line: None)
+
+    def test_start_rebuilds_the_python_image_when_docker_lost_it(self):
+        self.write_sudokeys_compose()
+        self.service.set_python_version("DEMO", "3.10", log=lambda _line: None)
+        self.runner.streams = []
+        original_capture = self.runner.capture
+
+        def capture(command, cwd=None, timeout=10):
+            if command[1:3] == ["image", "inspect"]:
+                return 1, "No such image"
+            return original_capture(command, cwd=cwd, timeout=timeout)
+
+        self.runner.capture = capture
+        self.service.compose_up_project("DEMO", self.project_path, log=lambda _line: None)
+
+        self.assertTrue(any("build" in command for command, _cwd in self.runner.streams))
+
+    def test_python_overrides_keep_only_requirements_that_change_with_the_new_python(self):
+        # Le script tourne avec le Python de l'image, qui a pip ; le .venv des tests n'en a pas toujours.
+        python = shutil.which("python3")
+        if not python or subprocess.run([python, "-c", "import pip._vendor.packaging"]).returncode:
+            self.skipTest("aucun Python avec pip sur ce poste")
+        requirements = self.root / "requirements.txt"
+        requirements.write_text(
+            "Werkzeug==0.16.1 ; python_version <= '3.9'\n"
+            "Werkzeug==2.0.2 ; python_version > '3.9'  # (Jammy)\n"
+            "cryptography==2.6.1; python_version < '3.12'\n"
+            "pytz  # no version pinning\n",
+            encoding="utf-8",
+        )
+        script = self.root / "overrides.py"
+        script.write_text(PYTHON_OVERRIDES_SCRIPT, encoding="utf-8")
+        output = subprocess.run(
+            [python, str(script), str(requirements), "3.10", "3.8"], capture_output=True, text=True, check=True
+        ).stdout
+
+        self.assertEqual(output.split("\n")[0], "Werkzeug==2.0.2 ; python_version > '3.9'")
+        self.assertEqual(output.strip().count("\n"), 0)
 
     def test_update_all_projects_uses_workspace_projects(self):
         other = self.root / "OTHER"

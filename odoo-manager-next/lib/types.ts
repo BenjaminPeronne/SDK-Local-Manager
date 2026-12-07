@@ -9,6 +9,8 @@ export type Project = {
   odoo_server?: OdooServerState | null;
   postgres_status: string;
   odoo_version?: string;
+  /** Version de Python choisie dans les réglages ; vide : celle de l'image. */
+  python_version?: string;
   url: string;
   database_manager_url: string;
   databases: string[];
