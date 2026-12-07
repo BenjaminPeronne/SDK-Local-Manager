@@ -470,6 +470,37 @@ for name in sys.argv[1:]:
     missing.append(name)
 print("\\n".join(missing))
 """
+# Importe sys.argv[1] ; à l'échec, affiche l'erreur puis la version installée de la distribution sys.argv[2].
+PYTHON_IMPORT_CHECK_SCRIPT = """import importlib, sys
+try:
+    importlib.import_module(sys.argv[1])
+except Exception as exc:
+    print("%s: %s" % (type(exc).__name__, exc))
+    try:
+        from importlib.metadata import version
+    except ImportError:
+        version = lambda name: __import__("pkg_resources").get_distribution(name).version
+    try:
+        print("VERSION=" + version(sys.argv[2]))
+    except Exception:
+        pass
+    sys.exit(1)
+"""
+# Séries antérieures essayées quand la dernière version publiée s'installe sans se charger.
+MAX_PYTHON_PACKAGE_DOWNGRADES = 4
+
+
+def older_version_bound(version):
+    """Borne qui écarte la série de `version` : 3.5.0 → "3", 0.8.1 → "0.8" ; "" s'il n'y a rien avant."""
+    match = re.match(r"(\d+)(?:\.(\d+))?", version or "")
+    if not match:
+        return ""
+    major, minor = int(match.group(1)), int(match.group(2) or 0)
+    if major:
+        return str(major)
+    return f"0.{minor}" if minor else ""
+
+
 # Réglages écrits par ALTER SYSTEM (postgresql.auto.conf, dans le dossier des données : ils
 # survivent à la recréation du conteneur).
 POSTGRES_AUTO_SETTINGS_SQL = (
@@ -2410,7 +2441,7 @@ class ProjectService:
                     raise
                 installed.append(exc.package)
                 self.log(log, f"Un module de la base a besoin du paquet Python {exc.package}, absent du conteneur.")
-                self.install_python_package(project, exc.package, log=log)
+                self.install_python_package(project, exc.package, log=log, import_name=exc.import_name)
             self.stop_odoo_server(project, log=log, sleep=sleep)
             launch()
             self.wait_odoo_port(container, log=log, sleep=sleep)
@@ -2669,16 +2700,36 @@ class ProjectService:
 
     def record_python_requirement(self, project, package, log=None):
         """Ajoute `package` à requirements_pip.txt : persiste ce que l'auto-installation vient de
-        déduire d'une erreur Odoo, pour que les prochains conteneurs l'aient sans reproduire l'échec."""
+        déduire d'une erreur Odoo, pour que les prochains conteneurs l'aient sans reproduire l'échec.
+
+        Une contrainte de version (« pyairtable<3 ») remplace la ligne du même paquet ; un nom seul
+        ne touche pas une ligne existante, contrainte ou non."""
         requirements = self.project_path(project) / "init" / "requirements_pip.txt"
         try:
             content = requirements.read_text(encoding="utf-8", errors="ignore")
         except FileNotFoundError:
             content = ""
-        existing = {line.strip() for line in content.splitlines() if line.strip() and not line.lstrip().startswith("#")}
-        if package in existing:
+
+        def name(line):
+            return re.split(r"[\s<>=!~\[;@]", line.strip(), maxsplit=1)[0].lower().replace("_", "-")
+
+        lines = content.splitlines()
+        same = [
+            i
+            for i, line in enumerate(lines)
+            if line.strip() and not line.lstrip().startswith("#") and name(line) == name(package)
+        ]
+        if any(lines[i].strip() == package for i in same) or (
+            same and name(package) == package.lower().replace("_", "-")
+        ):
             return
         requirements.parent.mkdir(parents=True, exist_ok=True)
+        if same:
+            for i in same:
+                lines[i] = package
+            requirements.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            self.log(log, f"{package} noté dans init/requirements_pip.txt")
+            return
         separator = "" if not content or content.endswith("\n") else "\n"
         requirements.write_text(f"{content}{separator}{package}\n", encoding="utf-8")
         self.log(log, f"{package} ajouté à init/requirements_pip.txt")
@@ -2705,11 +2756,37 @@ class ProjectService:
         found = {line.strip() for line in output.splitlines() if line.strip()}
         return [name for name in names if name in found]
 
-    def install_python_package(self, project, package, log=None):
-        """Installe `package` pour l'interpréteur d'Odoo et le note dans init/requirements_pip.txt."""
+    def install_python_package(self, project, package, log=None, import_name=None):
+        """Installe `package` pour l'interpréteur d'Odoo et le note dans init/requirements_pip.txt.
+
+        Avec `import_name`, l'import est vérifié : une version publiée pour ce Python mais qui ne s'y
+        charge pas (pyairtable 3.5.0 sous Python 3.8) est remplacée par la dernière d'une série antérieure.
+        """
         if not re.fullmatch(r"[A-Za-z0-9][\w.\-]*", package):
             raise ValueError(f"Nom de paquet Python invalide : {package}")
         self.log(log, f"Installation du paquet Python {package} dans odoo-{project}...")
+        self._pip_install(project, package, log)
+        requirement = package
+        for attempt in range(MAX_PYTHON_PACKAGE_DOWNGRADES + 1 if import_name else 0):
+            error, version = self.python_import_error(project, import_name, package)
+            if not error:
+                break
+            bound = older_version_bound(version)
+            if not bound or attempt == MAX_PYTHON_PACKAGE_DOWNGRADES:
+                raise RuntimeError(
+                    f"Le paquet Python « {package} » {version} est installé mais ne se charge pas dans le "
+                    f"conteneur Odoo : {error}"
+                )
+            requirement = f"{package}<{bound}"
+            self.log(
+                log,
+                f"{package} {version} ne se charge pas avec le Python du conteneur ({error}). "
+                f"Installation d'une version antérieure : {requirement}",
+            )
+            self._pip_install(project, requirement, log)
+        self.record_python_requirement(project, requirement, log=log)
+
+    def _pip_install(self, project, requirement, log):
         code = self.stream(
             self.docker(
                 "exec",
@@ -2717,16 +2794,37 @@ class ProjectService:
                 "sh",
                 "-c",
                 ODOO_PYTHON_PREFIX + 'exec "$py" -m pip install --disable-pip-version-check "$0"',
-                package,
+                requirement,
             ),
             log=log,
         )
         if code != 0:
             raise RuntimeError(
-                f"Le paquet Python « {package} » n'a pas pu être installé dans le conteneur Odoo (réseau, nom de "
+                f"Le paquet Python « {requirement} » n'a pas pu être installé dans le conteneur Odoo (réseau, nom de "
                 "paquet différent…). Ajoute-le à init/requirements_pip.txt à la racine du projet, puis redémarre."
             )
-        self.record_python_requirement(project, package, log=log)
+
+    def python_import_error(self, project, import_name, package):
+        """("", "") si `import_name` se charge dans le conteneur Odoo, sinon (erreur, version installée)."""
+        code, output = self.capture(
+            self.docker(
+                "exec",
+                f"odoo-{project}",
+                "sh",
+                "-c",
+                ODOO_PYTHON_PREFIX + 'exec "$py" -c "$0" "$@"',
+                PYTHON_IMPORT_CHECK_SCRIPT,
+                import_name,
+                package,
+            ),
+            timeout=120,
+        )
+        if code == 0:
+            return "", ""
+        lines = [line.strip() for line in output.splitlines() if line.strip()]
+        version = next((line[len("VERSION=") :] for line in lines if line.startswith("VERSION=")), "")
+        error = next((line for line in reversed(lines) if not line.startswith("VERSION=")), f"code {code}")
+        return error, version
 
     def ensure_python_dependencies(self, project, db_name, graph, log=None):
         """Installe les paquets Python déclarés par les modules installés de la base et absents du conteneur.
@@ -2747,7 +2845,7 @@ class ProjectService:
         for name in missing:
             package = python_package_for_import(name)
             self.log(log, f"Paquet Python demandé par les modules de {db_name} et absent : {package}")
-            self.install_python_package(project, package, log=log)
+            self.install_python_package(project, package, log=log, import_name=name)
             packages.append(package)
         return packages
 

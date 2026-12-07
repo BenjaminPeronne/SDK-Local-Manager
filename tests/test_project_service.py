@@ -22,6 +22,7 @@ from odoo_manager_core.project_service import (
     ProjectService,
     add_postgres_healthcheck_start_period,
     odoo_websocket_port,
+    older_version_bound,
     remove_odoo_container_command,
     set_websocket_route_port,
     use_pgvector_postgres_image,
@@ -2367,6 +2368,37 @@ class ProjectServiceTests(unittest.TestCase):
         self.service.install_project_pip_requirements("DEMO", log=lambda _line: None)
 
         self.assertFalse(self.runner.streams)
+
+    def test_python_package_that_does_not_load_falls_back_to_an_older_series(self):
+        # pyairtable 3.5.0 se déclare compatible Python 3.8 mais importe typing.TypeAlias (3.10).
+        requirements = self.project_path / "init" / "requirements_pip.txt"
+        requirements.parent.mkdir(parents=True)
+        requirements.write_text("astor\npyairtable\n", encoding="utf-8")
+        checks = [(1, "ImportError: cannot import name 'TypeAlias' from 'typing'\nVERSION=3.5.0"), (0, "")]
+        capture = self.runner.capture
+        self.runner.capture = lambda command, cwd=None, timeout=10: (
+            checks.pop(0) if any("import_module" in part for part in command) else capture(command, cwd, timeout)
+        )
+
+        self.service.install_python_package("DEMO", "pyairtable", log=lambda _line: None, import_name="pyairtable")
+
+        self.assertEqual(["pyairtable", "pyairtable<3"], [command[-1] for command, _cwd in self.runner.streams])
+        self.assertEqual("astor\npyairtable<3\n", requirements.read_text(encoding="utf-8"))
+        self.assertFalse(checks)
+
+    def test_python_package_that_never_loads_is_reported(self):
+        self.runner.capture = lambda command, cwd=None, timeout=10: (1, "ImportError: libfoo.so\nVERSION=0.1.0")
+
+        with self.assertRaisesRegex(RuntimeError, "ne se charge pas"):
+            self.service.install_python_package("DEMO", "foo", log=lambda _line: None, import_name="foo")
+
+        self.assertFalse((self.project_path / "init" / "requirements_pip.txt").exists())
+
+    def test_older_version_bound_drops_the_current_series(self):
+        self.assertEqual("3", older_version_bound("3.5.0"))
+        self.assertEqual("0.8", older_version_bound("0.8.1"))
+        self.assertEqual("", older_version_bound("0.0.4"))
+        self.assertEqual("", older_version_bound(""))
 
     def test_already_listed_python_package_is_not_duplicated(self):
         requirements = self.project_path / "init" / "requirements_pip.txt"

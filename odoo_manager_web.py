@@ -4628,7 +4628,7 @@ def neutralize_restored_database(job, service, project, db_name):
                 ) from exc
             installed.append(package)
             job.add(f"Paquet Python manquant pour ouvrir la base : {package}. Installation puis nouvel essai...")
-            service.install_python_package(project, package, log=job.add)
+            service.install_python_package(project, package, log=job.add, import_name=import_name)
 
 
 def restored_neutralization_status(neutralize, mode):

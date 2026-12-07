@@ -2257,6 +2257,19 @@ class ModuleFailureHintTests(unittest.TestCase):
 
         self.assertEqual("svglib", web.missing_python_import(message))
 
+    def test_installed_package_that_fails_to_load_is_read_from_the_traceback(self):
+        message = (
+            '  File "/home/_venv/lib/python3.8/site-packages/werkzeug/serving.py", line 306, in run_wsgi\n'
+            "    execute(self.server.app)\n"
+            '  File "/home/odoo/srv/server/addons/securidom_crm/models/crm_lead.py", line 3, in <module>\n'
+            "    from pyairtable import Api\n"
+            '  File "/home/_venv/lib/python3.8/site-packages/pyairtable/api/api.py", line 3, in <module>\n'
+            "    from typing import Any, TypeAlias, TypeVar\n"
+            "ImportError: cannot import name 'TypeAlias' from 'typing' (/usr/local/lib/python3.8/typing.py)"
+        )
+
+        self.assertEqual("pyairtable", web.missing_python_import(message))
+
     def test_partially_initialized_import_locates_the_file_in_the_module(self):
         imported = command_output.partially_initialized_import(
             "Dernière erreur Odoo : ImportError: cannot import name 'stock_landed_cost' from partially initialized "
@@ -2320,9 +2333,12 @@ class ModuleFailureHintTests(unittest.TestCase):
         self.assertEqual("google-genai", web.python_package_for_import(web.missing_python_import(genai)))
         self.assertEqual("google-auth", web.python_package_for_import("google.oauth2"))
         self.assertEqual("google-cloud-storage", web.python_package_for_import("google.cloud.storage"))
-        self.assertEqual("google-cloud-storage", web.python_package_for_import(
-            web.missing_python_import("ModuleNotFoundError: No module named 'google.cloud.storage'")
-        ))
+        self.assertEqual(
+            "google-cloud-storage",
+            web.python_package_for_import(
+                web.missing_python_import("ModuleNotFoundError: No module named 'google.cloud.storage'")
+            ),
+        )
         self.assertEqual("google-api-python-client", web.python_package_for_import("googleapiclient"))
 
 

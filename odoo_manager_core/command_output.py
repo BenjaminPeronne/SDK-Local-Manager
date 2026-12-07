@@ -103,6 +103,11 @@ MISSING_PYTHON_IMPORT_RE = re.compile(
     r"|(?:ModuleNotFoundError|ImportError)\s*:\s*No module named ['\"]?(?P<name3>[\w.]+)",
     re.IGNORECASE,
 )
+# Paquet installé mais qui ne se charge pas : la dernière ligne du traceback avant l'ImportError
+# est dans son code (pyairtable 3.5.0 sous Python 3.8 importe typing.TypeAlias).
+BROKEN_PYTHON_PACKAGE_RE = re.compile(
+    r'File "[^"\n]*/site-packages/(?P<name>\w+)[/.][^\n]*\n[^\n]*\nImportError: cannot import name'
+)
 
 
 # Cas connus où le nom importé diverge du nom du paquet PyPI qui le fournit.
@@ -188,7 +193,8 @@ def missing_python_import(message):
     """Nom d'import Python manquant, déduit d'une erreur Odoo ou d'un traceback brut."""
     match = MISSING_PYTHON_IMPORT_RE.search(message)
     if not match:
-        return ""
+        broken = [m.group("name") for m in BROKEN_PYTHON_PACKAGE_RE.finditer(message)]
+        return broken[-1] if broken and broken[-1].lower() not in {"odoo", "openerp"} else ""
     name = match.group("name1") or match.group("name2") or match.group("name3")
     root = name.split(".")[0]
     # « No module named 'odoo.addons.x' » : le code d'un module Odoo manque, pas un paquet Python.
