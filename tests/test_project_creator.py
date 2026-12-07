@@ -13,6 +13,7 @@ from odoo_manager_core.project_creator import (
     staging_directory,
     validate_git_ref,
     validate_gitlab_repository,
+    validate_module_repository_url,
     validate_new_project_name,
     validate_rika_instance,
 )
@@ -537,6 +538,24 @@ class ProjectCreatorTests(unittest.TestCase):
                 validate_git_ref(invalid)
         with self.assertRaises(ValueError):
             validate_gitlab_repository("https://example.com/repository.git")
+        for valid in (
+            "ssh://git@gitlab.sudokeys.com:10022/OCA/pos.git",
+            "https://github.com/OCA/pos",
+            "https://github.com/OCA/pos.git/",
+            "git@github.com:OCA/pos.git",
+        ):
+            with self.subTest(valid=valid):
+                self.assertEqual(validate_module_repository_url(valid), valid.rstrip("/"))
+        for invalid in (
+            "https://example.com/OCA/pos.git",
+            "https://github.com/OCA",
+            "https://github.com/OCA/pos/tree/18.0",
+            "https://github.com/../pos",
+            "http://github.com/OCA/pos",
+            "https://github.com/OCA/pos;rm",
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                validate_module_repository_url(invalid)
         for invalid in ("", "../prod01", "https://rika.sudokeys.com/prod01", "prod 01"):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 validate_rika_instance(invalid)

@@ -160,6 +160,7 @@ from odoo_manager_core.project_creator import (
     repository_slug,
     validate_git_ref,
     validate_gitlab_repository,
+    validate_module_repository_url,
     validate_new_project_name,
     validate_odoo_version,
 )
@@ -7162,7 +7163,7 @@ def link_modules_job(job, project, source):
 
 
 def validate_module_repository(url, branch, modules, commit=""):
-    url = validate_gitlab_repository(url)
+    url = validate_module_repository_url(url)
     branch = validate_git_ref(branch)
     names = module_name_list(modules) if modules else []
     if not names:
@@ -7317,7 +7318,7 @@ def local_module_copy(path):
 
 def inspect_repository_modules(project, url, branch, db_name=""):
     project = validate_project(project)
-    url = validate_gitlab_repository(url)
+    url = validate_module_repository_url(url)
     branch = validate_git_ref(branch)
     commit, modules, manifests_read = read_repository_modules(project, url, branch)
     states = installed_modules(project, db_name) if db_name else {}
@@ -7755,7 +7756,7 @@ def switchable_repository(project, repository_id):
     repository_id = str(repository_id or "").strip()
     if repository_id.startswith("import:"):
         url, _, branch = repository_id.removeprefix("import:").rpartition("#")
-        url = validate_gitlab_repository(url)
+        url = validate_module_repository_url(url)
         sources = {
             name: source
             for name, source in read_imported_sources(project).items()

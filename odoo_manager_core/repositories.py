@@ -45,6 +45,12 @@ REPOSITORY_GIT_OPTIONS = (
     "protocol.allow=never",
     "-c",
     "protocol.ssh.allow=always",
+    # https pour GitHub seulement : l'URL est validée avant (validate_module_repository_url).
+    "-c",
+    "protocol.https.allow=always",
+    # Dépôt https privé : échec immédiat au lieu d'attendre un identifiant que personne ne saisira.
+    "-c",
+    "core.askPass=true",
 )
 
 
@@ -166,11 +172,11 @@ def repository_clone_error(stderr):
         marker in details for marker in ("permission denied (publickey)", "no such identity", "sign_and_send_pubkey")
     ):
         return RuntimeError(
-            "GitLab refuse la clé SSH de cet ordinateur. Ouvre l’assistant Clé SSH du manager, "
-            "puis vérifie que sa clé publique est autorisée dans GitLab."
+            "Le serveur du dépôt refuse la clé SSH de cet ordinateur. Ouvre l’assistant Clé SSH du manager, "
+            "puis vérifie que sa clé publique est autorisée dans GitLab ou GitHub."
         )
     if "host key verification failed" in details:
-        return RuntimeError("L’identité du serveur GitLab n’a pas pu être vérifiée par SSH.")
+        return RuntimeError("L’identité du serveur du dépôt n’a pas pu être vérifiée par SSH.")
     if any(
         marker in details
         for marker in (
@@ -185,7 +191,7 @@ def repository_clone_error(stderr):
         marker in details
         for marker in ("could not resolve hostname", "failed to connect", "connection timed out", "connection refused")
     ):
-        return RuntimeError("GitLab est inaccessible depuis cet ordinateur. Vérifie le réseau et le DNS.")
+        return RuntimeError("Le serveur du dépôt est inaccessible depuis cet ordinateur. Vérifie le réseau.")
     return RuntimeError(
-        "Récupération Git impossible. Vérifie l’URL SSH, la branche et l’autorisation de la clé dans GitLab."
+        "Récupération du dépôt impossible. Vérifie le lien, la branche et, pour un dépôt privé, l’autorisation de la clé."
     )

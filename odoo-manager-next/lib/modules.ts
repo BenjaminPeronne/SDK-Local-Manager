@@ -51,10 +51,11 @@ export function moduleOriginLabel(origin: ModuleOrigin) {
 }
 
 export function moduleRepositoryUrlError(value: string) {
-  const rawUrl = value.trim();
+  const rawUrl = value.trim().replace(/\/+$/, "");
   if (!rawUrl) return "";
-  const validSshUrl = /^(?:ssh:\/\/git@gitlab\.sudokeys\.com:10022\/|git@gitlab\.sudokeys\.com:)[A-Za-z0-9._/-]+\.git$/;
-  return validSshUrl.test(rawUrl)
+  const gitlab = /^(?:ssh:\/\/git@gitlab\.sudokeys\.com:10022\/|git@gitlab\.sudokeys\.com:)[A-Za-z0-9._/-]+\.git$/;
+  const github = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?(?:\.git)?$/;
+  return (gitlab.test(rawUrl) || github.test(rawUrl)) && !rawUrl.includes("..")
     ? ""
-    : "Utilise l’URL SSH du dépôt GitLab Sudokeys, par exemple ssh://git@gitlab.sudokeys.com:10022/equipe/depot.git.";
+    : "Colle le lien SSH du GitLab Sudokeys (terminé par .git) ou le lien d’un dépôt GitHub, par exemple https://github.com/OCA/pos.";
 }

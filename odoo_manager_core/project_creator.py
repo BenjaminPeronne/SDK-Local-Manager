@@ -50,6 +50,11 @@ SUDOKEYS_GITLAB_RE = re.compile(
     r"^(?:ssh://git@gitlab\.sudokeys\.com:10022/|git@gitlab\.sudokeys\.com:)"
     r"[A-Za-z0-9._/-]+\.git$"
 )
+# Dépôt GitHub : lien https (dépôts publics, sans clé) ou SSH, « propriétaire/dépôt » seulement.
+GITHUB_REPOSITORY_RE = re.compile(
+    r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
+    r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?(?:\.git)?$"
+)
 RIKA_INSTANCE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
 
 
@@ -153,6 +158,17 @@ def validate_gitlab_repository(url):
     if not SUDOKEYS_GITLAB_RE.fullmatch(url):
         raise ValueError("URL GitLab SSH invalide. Utilise une URL du GitLab Sudokeys terminée par .git.")
     return url
+
+
+def validate_module_repository_url(url):
+    """Dépôt de modules : GitLab Sudokeys (SSH) ou GitHub (https ou SSH)."""
+    url = str(url or "").strip().rstrip("/")
+    if SUDOKEYS_GITLAB_RE.fullmatch(url) or (GITHUB_REPOSITORY_RE.fullmatch(url) and ".." not in url):
+        return url
+    raise ValueError(
+        "Lien de dépôt invalide. Colle le lien SSH du GitLab Sudokeys (terminé par .git) "
+        "ou le lien d’un dépôt GitHub, par exemple https://github.com/OCA/pos."
+    )
 
 
 def validate_rika_instance(instance):

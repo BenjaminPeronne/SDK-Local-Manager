@@ -297,11 +297,11 @@ export function RepositoryImportDialog({
             ) : (
               <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
                 <label className="grid gap-1.5 text-sm font-medium">
-                  Lien du dépôt (copié depuis GitLab, bouton Cloner)
+                  Lien du dépôt GitLab ou GitHub (bouton Cloner)
                   <Input
                     value={repositoryUrl}
                     onChange={(event) => setRepositoryUrl(event.target.value)}
-                    placeholder="ssh://git@gitlab.sudokeys.com:10022/equipe/depot.git"
+                    placeholder="ssh://git@gitlab.sudokeys.com:10022/equipe/depot.git ou https://github.com/OCA/pos"
                     aria-invalid={Boolean(repositoryUrlError)}
                     aria-describedby={repositoryUrlError ? "repository-url-error" : undefined}
                   />
@@ -324,7 +324,7 @@ export function RepositoryImportDialog({
             )}
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
               <KeyRound className="h-3.5 w-3.5" />
-              Accès par la clé de connexion de cet ordinateur, aucun mot de passe enregistré.
+              Dépôt privé : accès par la clé de connexion de cet ordinateur, aucun mot de passe enregistré.
               <button
                 type="button"
                 className="font-medium text-primary underline-offset-2 hover:underline"
