@@ -13,6 +13,14 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.60.0",
+        "2026-12-07",
+        (
+            "L’import de modules depuis un dépôt accepte aussi un lien GitHub, par exemple "
+            "https://github.com/OCA/pos : un dépôt public s’importe sans clé de connexion.",
+        ),
+    ),
+    (
         "0.59.1",
         "2026-12-03",
         (
