@@ -6852,6 +6852,29 @@ def install_socle_job(job, project, db_name, presets):
     module_command_job(job, "--install-module", project, db_name, ",".join(pending))
 
 
+def refuse_install_with_missing_dependencies(project, db_name, module_names):
+    """Refuse avant d'arrêter Odoo : un seul module sans sa dépendance fait échouer toute l'installation."""
+    try:
+        graph = project_module_graph(project)
+    except (OSError, RuntimeError):
+        return  # Lecture impossible : Odoo tranchera lui-même.
+    if not graph:
+        return
+    plan = module_install_plan(graph, installed_modules(project, db_name), module_names)
+    blocking = plan["missing"] + plan["uninstallable"]
+    if not blocking:
+        return
+    lines = [
+        f"{item['required_by']} a besoin de {item['name']}, absent du projet ou non installable."
+        if item["required_by"]
+        else f"{item['name']} est absent du projet ou non installable."
+        for item in blocking
+    ]
+    blocked = sorted({item["required_by"] or item["name"] for item in blocking} & set(module_names))
+    advice = f"Décoche {', '.join(blocked)} ou ajoute d'abord le module manquant au projet." if blocked else ""
+    raise RuntimeError("Installation non lancée : " + " ".join(lines) + (f" {advice}" if advice else ""))
+
+
 def module_command_job(job, flag, project, db_name, modules, overwrite_translations=False, restart=True):
     project = validate_project(project)
     db_name = validate_odoo_db(db_name)
@@ -6872,6 +6895,8 @@ def module_command_job(job, flag, project, db_name, modules, overwrite_translati
         return
     if flag not in ("--install-module", "--update-module"):
         raise ValueError("Action module Odoo inconnue.")
+    if flag == "--install-module":
+        refuse_install_with_missing_dependencies(project, db_name, module_names)
 
     attempted_fixes = set()
     adopted_files = set()

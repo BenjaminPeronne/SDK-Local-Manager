@@ -393,3 +393,23 @@ class ManifestRecordsTests(unittest.TestCase):
         self.assertEqual("Sudokeys, OCA", graph["sale"]["author"])
         self.assertEqual(["mail"], graph["sale"]["depends"])
         self.assertEqual([], graph["broken"]["depends"])
+
+
+class InstallMissingDependencyTests(unittest.TestCase):
+    """ZIP ades : theme_techfuture sans theme_common faisait échouer l'installation des 32 modules."""
+
+    def check(self, graph):
+        with (
+            mock.patch.object(web, "project_module_graph", return_value=graph),
+            mock.patch.object(web, "installed_modules", return_value={"base": {"state": "installed"}}),
+        ):
+            web.refuse_install_with_missing_dependencies("ades", "db", ["theme_techfuture", "fs_storage"])
+
+    def test_refuses_before_stopping_odoo_and_names_the_module_to_uncheck(self):
+        graph = {"theme_techfuture": graph_entry(["theme_common"]), "fs_storage": graph_entry(["base"])}
+        with self.assertRaisesRegex(RuntimeError, "theme_techfuture a besoin de theme_common.*Décoche theme_techfuture"):
+            self.check(graph)
+
+    def test_lets_odoo_decide_when_everything_is_present_or_unreadable(self):
+        self.check({"theme_techfuture": graph_entry(["theme_common"]), "theme_common": graph_entry(), "fs_storage": graph_entry()})
+        self.check({})
