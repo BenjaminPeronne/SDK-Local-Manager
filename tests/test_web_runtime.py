@@ -2303,6 +2303,22 @@ class ModuleFailureHintTests(unittest.TestCase):
         self.assertEqual("", web.missing_python_import("ModuleNotFoundError: No module named 'odoo.addons.sale_x'"))
         self.assertEqual("PyJWT", web.python_package_for_import("jwt"))
 
+    def test_google_namespace_import_is_read_from_the_import_line(self):
+        message = (
+            "Traceback (most recent call last):\n"
+            '  File "/mnt/extra-addons/gpx_drive/models/drive.py", line 4, in <module>\n'
+            "    from google.oauth2 import service_account\n"
+            "ModuleNotFoundError: No module named 'google'"
+        )
+
+        self.assertEqual("google.oauth2", web.missing_python_import(message))
+        self.assertEqual("google-auth", web.python_package_for_import("google.oauth2"))
+        self.assertEqual("google-cloud-storage", web.python_package_for_import("google.cloud.storage"))
+        self.assertEqual("google-cloud-storage", web.python_package_for_import(
+            web.missing_python_import("ModuleNotFoundError: No module named 'google.cloud.storage'")
+        ))
+        self.assertEqual("google-api-python-client", web.python_package_for_import("googleapiclient"))
+
 
 class AutomaticPythonDependencyTests(unittest.TestCase):
     class LogJob:

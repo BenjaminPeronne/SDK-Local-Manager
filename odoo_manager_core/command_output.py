@@ -125,7 +125,20 @@ PIP_PACKAGE_ALIASES = {
     "stdnum": "python-stdnum",
     "sklearn": "scikit-learn",
     "levenshtein": "python-Levenshtein",
+    "googleapiclient": "google-api-python-client",
+    "google_auth_oauthlib": "google-auth-oauthlib",
+    "google.auth": "google-auth",
+    "google.oauth2": "google-auth",
+    "google.protobuf": "protobuf",
+    "google.api_core": "google-api-core",
+    "google.genai": "google-genai",
+    "google.generativeai": "google-generativeai",
 }
+
+# « google » est un espace de noms partagé par plusieurs paquets PyPI : le paquet « google » ne fournit
+# aucun d'eux. Le nom complet se lit dans la ligne d'import du traceback.
+NAMESPACE_IMPORT_ROOTS = {"google"}
+NAMESPACE_IMPORT_LINE_RE = re.compile(r"^\s*(?:from|import)\s+(?P<name>google(?:\.\w+)+)", re.MULTILINE)
 
 
 # Extension PostgreSQL (ex. pgvector pour l'IA) que le rôle applicatif odoo n'a pas le droit de
@@ -176,7 +189,14 @@ def missing_python_import(message):
     name = match.group("name1") or match.group("name2") or match.group("name3")
     root = name.split(".")[0]
     # « No module named 'odoo.addons.x' » : le code d'un module Odoo manque, pas un paquet Python.
-    return "" if root.lower() in {"odoo", "openerp"} else root
+    if root.lower() in {"odoo", "openerp"}:
+        return ""
+    if root in NAMESPACE_IMPORT_ROOTS:
+        if "." in name:
+            return name
+        imports = NAMESPACE_IMPORT_LINE_RE.findall(message)
+        return imports[-1] if imports else root
+    return root
 
 
 # `from . import x` dans le __init__.py d'un module, sans fichier x.py à côté : le paquet est encore
@@ -223,6 +243,12 @@ def missing_view_field(message):
 
 def python_package_for_import(import_name):
     """Nom du paquet PyPI à installer pour satisfaire cet import (identique la plupart du temps)."""
+    parts = import_name.split(".")
+    if parts[0] in NAMESPACE_IMPORT_ROOTS:
+        if len(parts) >= 3 and parts[1] == "cloud":
+            # google.cloud.storage → google-cloud-storage : convention des bibliothèques Google Cloud.
+            return f"google-cloud-{parts[2].replace('_', '-')}"
+        return PIP_PACKAGE_ALIASES.get(".".join(parts[:2]), import_name)
     return PIP_PACKAGE_ALIASES.get(import_name.lower(), import_name)
 
 
