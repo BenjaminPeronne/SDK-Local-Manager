@@ -134,7 +134,10 @@ export function useManagerState({
       }
 
       pendingDockerState.current = null;
-      setSystemStatus(payload);
+      // Le filet de sécurité relit un état souvent identique : même objet, pas de rendu de la page.
+      setSystemStatus((current) =>
+        current && JSON.stringify(current) === JSON.stringify(payload) ? current : payload,
+      );
       if (!immediate && previous && previous !== next) {
         if (payload.docker.running) pushToast("success", "Docker est maintenant disponible.");
         // Le message brut de Docker, en anglais, reste dans l'infobulle du bandeau.
