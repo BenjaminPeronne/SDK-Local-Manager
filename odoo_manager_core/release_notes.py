@@ -13,6 +13,15 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.61.2",
+        "2026-12-08",
+        (
+            "Le passage d’un projet à une version de Python plus récente fonctionne maintenant : quand un "
+            "paquet n’existe pas dans sa version d’origine pour ce Python, la version la plus proche est "
+            "installée et le journal l’indique.",
+        ),
+    ),
+    (
         "0.61.1",
         "2026-12-07",
         (
