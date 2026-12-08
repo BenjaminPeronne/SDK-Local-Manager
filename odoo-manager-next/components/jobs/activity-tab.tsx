@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { statusLabel } from "@/lib/format";
+import { splitJobError } from "@/lib/job-error";
 import { isJobActive, isJobUnfinished } from "@/lib/jobs";
 import { formatDiagnostics } from "@/lib/projects";
 import type { ExternalLogView, Job, Project, ProjectDiagnostics, Toast } from "@/lib/types";
@@ -143,6 +144,7 @@ export function ActivityTab({
   const [expandedOutputId, setExpandedOutputId] = useState<number | null>(null);
   // Une action en erreur montre sa sortie d'office : c'est là qu'on trouve la cause.
   const [collapsedErrorId, setCollapsedErrorId] = useState<number | null>(null);
+  const [errorDetailId, setErrorDetailId] = useState<number | null>(null);
   const [errorsOnly, setErrorsOnly] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [command, setCommand] = useState("");
@@ -189,7 +191,10 @@ export function ActivityTab({
   async function copyOutput(report = false) {
     try {
       await navigator.clipboard.writeText(
-        report && reportRef.current ? `${outputTitle}\n\n${reportRef.current.innerText}` : outputContent,
+        report && reportRef.current
+          ? // Le message complet replié n'est pas à l'écran : le rapport l'emporte quand même.
+            `${outputTitle}\n\n${reportRef.current.innerText}${jobError?.detail && !errorDetailVisible ? `\n\nMessage complet : ${jobError.detail}` : ""}`
+          : outputContent,
       );
       pushToast("success", report ? "Rapport copié." : "Journal copié.");
     } catch {
@@ -254,6 +259,9 @@ export function ActivityTab({
       <JobStopButton job={selectedJob} onRequest={setJobToCancelId} />
     ) : null;
   const failedJobSelected = finishedJobSummary?.status === "error";
+  const jobError =
+    failedJobSelected && finishedJobSummary.error_message ? splitJobError(finishedJobSummary.error_message) : null;
+  const errorDetailVisible = Boolean(jobError?.detail) && errorDetailId === finishedJobSummary?.id;
   const rawOutputVisible =
     finishedJobSummary !== null &&
     (finishedJobSummary.id === expandedOutputId || (failedJobSelected && finishedJobSummary.id !== collapsedErrorId));
@@ -537,17 +545,24 @@ export function ActivityTab({
                   <div ref={reportRef} className="space-y-4">
                     <div
                       className={cn(
-                        "rounded-xl border p-4",
                         finishedJobSummary.status === "error"
-                          ? "border-destructive/30 bg-destructive/[0.08]"
+                          ? "border-l-2 border-destructive py-1 pl-3"
+                          : "rounded-xl border p-4",
+                        finishedJobSummary.status === "error"
+                          ? ""
                           : finishedJobSummary.status === "cancelled"
                             ? "border-amber-500/30 bg-amber-500/[0.08]"
                             : "border-emerald-500/25 bg-emerald-500/[0.08]",
                       )}
                     >
-                      <div className="flex items-center gap-2 text-sm font-semibold">
+                      <div
+                        className={cn(
+                          "flex items-center gap-2 text-sm font-semibold",
+                          finishedJobSummary.status === "error" && "text-destructive",
+                        )}
+                      >
                         {finishedJobSummary.status === "error" ? (
-                          <AlertTriangle className="h-4 w-4 shrink-0 text-destructive" />
+                          <AlertTriangle className="h-4 w-4 shrink-0" />
                         ) : finishedJobSummary.status === "cancelled" ? (
                           <Square className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
                         ) : (
@@ -558,18 +573,59 @@ export function ActivityTab({
                           : finishedJobSummary.status === "cancelled"
                             ? "Opération arrêtée"
                             : `${restoreResult ? "Restauration réussie" : "Opération réussie"}${Number.isFinite(duration) && duration >= 0 ? ` en ${elapsedTime(duration)}` : ""}`}
-                      </div>
-                      <p className="mt-1 break-words text-sm text-muted-foreground">
-                        {finishedJobSummary.error_message || (
-                          <>
-                            Terminée :{" "}
-                            <span className="tabular-nums">
-                              {actionTime(finishedJobSummary.finished_at || finishedJobSummary.started_at)}
-                            </span>
-                            .
-                          </>
+                        {jobError?.source && (
+                          <span
+                            className="rounded-full border border-border px-2 py-0.5 text-xs font-normal text-muted-foreground"
+                            title={
+                              jobError.source === "odoo"
+                                ? "Vient du code des modules ou des données de la base, pas du gestionnaire."
+                                : "Vient du gestionnaire, pas d’Odoo."
+                            }
+                          >
+                            {jobError.source === "odoo" ? "Côté Odoo" : "Côté gestionnaire"}
+                          </span>
                         )}
-                      </p>
+                      </div>
+                      {jobError ? (
+                        <div className="mt-1 space-y-1 break-words text-sm">
+                          <p>{jobError.summary}</p>
+                          {jobError.cause && <p className="text-muted-foreground">{jobError.cause}</p>}
+                          {jobError.detail && (
+                            <>
+                              <button
+                                type="button"
+                                className={cn(
+                                  "inline-flex items-center gap-1 rounded text-xs text-muted-foreground hover:text-foreground",
+                                  REFINED_FOCUS_RING,
+                                )}
+                                aria-expanded={errorDetailVisible}
+                                onClick={() => setErrorDetailId(errorDetailVisible ? null : finishedJobSummary.id)}
+                              >
+                                <ChevronRight
+                                  className={cn("h-3.5 w-3.5", errorDetailVisible && "rotate-90")}
+                                  aria-hidden="true"
+                                />
+                                Message complet
+                              </button>
+                              {errorDetailVisible && (
+                                <p className="font-mono text-xs text-muted-foreground">{jobError.detail}</p>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="mt-1 break-words text-sm text-muted-foreground">
+                          {finishedJobSummary.error_message || (
+                            <>
+                              Terminée :{" "}
+                              <span className="tabular-nums">
+                                {actionTime(finishedJobSummary.finished_at || finishedJobSummary.started_at)}
+                              </span>
+                              .
+                            </>
+                          )}
+                        </p>
+                      )}
                       {installWithout?.modules?.length ? (
                         <Button
                           className="mt-3"
