@@ -408,41 +408,117 @@ PYTHON_VERSIONS = ("3.10", "3.12")
 PYTHON_OVERRIDE_MARKER = "# Géré par le gestionnaire Odoo : version de Python choisie dans les réglages du projet."
 PYTHON_IMAGE_RE = re.compile(r"^\s*image:\s*[\"']?(\S*docker-odoo\S*?)[\"']?\s*$", re.MULTILINE)
 PYTHON_OVERRIDE_IMAGE_RE = re.compile(r"^\s*image:\s*(\S+)-py(\d+\.\d+)\s*$", re.MULTILINE)
-# Lignes du requirements.txt d'Odoo retenues pour le nouveau Python mais pas pour celui de l'image
-# (Werkzeug 2.0.2 au lieu de 0.16.1 en 3.10…) : elles remplacent les versions de l'image, et
-# s'ajoutent quand l'image ne les a pas (lxml-html-clean en 3.12).
-PYTHON_OVERRIDES_SCRIPT = """import sys
+# Construit l'environnement d'Odoo pour le nouveau Python. Recopier les versions exactes de l'image
+# (relevées sous Python 3.8) ne marche pas : cffi 1.17.1, pyyaml 5.4, gevent 21.8.0… n'existent pas
+# ou ne se compilent plus en 3.10. Le script part donc du requirements.txt d'Odoo, qui fixe les
+# versions par Python, et se replie paquet par paquet sur une version publiée pour ce Python.
+PYTHON_INSTALL_SCRIPT = r"""import subprocess
+import sys
+from pip._vendor.packaging.markers import default_environment
 from pip._vendor.packaging.requirements import Requirement
-def environment(version):
-    return {"python_version": version, "python_full_version": version + ".0"}
-target = environment(sys.argv[2])
-# Sans troisième argument : le Python qui exécute le script, celui de l'image.
-current = environment(sys.argv[3]) if len(sys.argv) > 3 else None
-for line in open(sys.argv[1], encoding="utf-8"):
-    text = line.split("#", 1)[0].strip()
-    try:
-        requirement = Requirement(text)
-    except Exception:
+from pip._vendor.packaging.utils import canonicalize_name
+from pip._vendor.packaging.version import Version
+
+# Usage : python install.py requirements-odoo.txt freeze.txt contraintes-build.txt
+# Installe Odoo pour le Python qui exécute ce script : d'abord le requirements.txt d'Odoo, puis
+# les paquets de l'image d'origine encore absents. Chaque paquet garde sa version si elle
+# s'installe ; sinon la plus proche publiée toute prête pour ce Python, puis la plus récente.
+odoo_file, freeze_file, build_constraints = sys.argv[1:4]
+PIP = [sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check", "--no-input"]
+ENV = default_environment()
+
+
+def requirements(path):
+    found = []
+    for line in open(path, encoding="utf-8"):
+        text = line.split("#", 1)[0].strip()
+        try:
+            requirement = Requirement(text)
+        except Exception:
+            continue
+        if not requirement.marker or requirement.marker.evaluate(ENV):
+            requirement.marker = None
+            found.append(requirement)
+    return found
+
+
+def installed():
+    output = subprocess.run([sys.executable, "-m", "pip", "list", "--format=freeze"], capture_output=True, text=True)
+    return {canonicalize_name(line.split("==")[0]): line.split("==")[-1] for line in output.stdout.split()}
+
+
+def attempts(requirement):
+    name, spec = requirement.name, str(requirement.specifier)
+    yield [f"{name}{spec}"]
+    # Vieux paquets source : setuptools récent n'a plus use_2to3 ni pkg_resources.
+    yield ["--build-constraint", build_constraints, f"{name}{spec}"]
+    pinned = [s.version for s in requirement.specifier if s.operator == "=="]
+    if pinned:
+        version = Version(pinned[0])
+        yield ["--only-binary", ":all:", f"{name}>={version},<{version.major + 1}"]
+    yield ["--only-binary", ":all:", name]
+
+
+def install(requirement, extra_args=()):
+    for args in attempts(requirement):
+        result = subprocess.run(PIP + list(extra_args) + args, capture_output=True, text=True)
+        if result.returncode == 0:
+            return True
+    print(result.stderr.strip().splitlines()[-1] if result.stderr.strip() else "", file=sys.stderr)
+    return False
+
+
+def report(requirement, versions):
+    got = versions.get(canonicalize_name(requirement.name))
+    wanted = [s.version for s in requirement.specifier if s.operator == "=="]
+    if got and wanted and got != wanted[0]:
+        print(f"{requirement.name} : version {got} au lieu de {wanted[0]} (indisponible pour ce Python).")
+
+
+# Odoo importe pkg_resources (odoo/modules/module.py), retiré de setuptools 81.
+subprocess.run(PIP + ["setuptools<81"], check=True)
+failed = []
+for requirement in requirements(odoo_file):
+    if not install(requirement):
+        failed.append(requirement.name)
+    else:
+        report(requirement, installed())
+if failed:
+    sys.exit("Paquets d'Odoo impossibles à installer pour ce Python : " + ", ".join(failed))
+
+# Les versions déjà retenues pour Odoo ne bougent plus pendant l'ajout des paquets de l'image.
+versions = installed()
+with open("/tmp/odoo-constraints.txt", "w", encoding="utf-8") as constraints:
+    constraints.writelines(f"{name}=={version}\n" for name, version in versions.items())
+skipped = []
+for requirement in requirements(freeze_file):
+    if canonicalize_name(requirement.name) in versions:
         continue
-    if requirement.marker and requirement.marker.evaluate(target) and not requirement.marker.evaluate(current):
-        print(text)
+    if install(requirement, ["-c", "/tmp/odoo-constraints.txt"]):
+        report(requirement, installed())
+    else:
+        skipped.append(requirement.name)
+if skipped:
+    # Non bloquant : ces paquets ne viennent pas d'Odoo ; un module qui en a besoin le signalera au démarrage.
+    print("Paquets de l'image non installés pour ce Python : " + ", ".join(skipped))
 """
+# Pour les vieux paquets source (use_2to3, pkg_resources), retirés des setuptools récents.
+PYTHON_BUILD_CONSTRAINTS = "setuptools<58\n"
+# uv sert seulement à installer Python ; pip installe les paquets : uv refuse l'archive de PyPDF2 1.26.0.
 # shortcut: uv « latest », à figer sur une version si une mise à jour d'uv casse la construction.
 PYTHON_DOCKERFILE = """ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
 ARG PYTHON_VERSION
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
-COPY odoo-requirements.txt overrides.py /tmp/python-image/
+COPY odoo-requirements.txt install.py build-constraints.txt /tmp/python-image/
 RUN ${PYTHON_VENV_PATH}/bin/pip freeze --exclude-editable > /tmp/python-image/freeze.txt \\
- && ${PYTHON_VENV_PATH}/bin/python /tmp/python-image/overrides.py /tmp/python-image/odoo-requirements.txt \\
-    ${PYTHON_VERSION} > /tmp/python-image/overrides.txt \\
  && UV_PYTHON_INSTALL_DIR=/opt/python uv python install ${PYTHON_VERSION} \\
  && rm -rf ${PYTHON_VENV_PATH} \\
  && UV_PYTHON_INSTALL_DIR=/opt/python uv venv --seed --python ${PYTHON_VERSION} ${PYTHON_VENV_PATH} \\
- && uv pip install --python ${PYTHON_VENV_PATH}/bin/python -r /tmp/python-image/freeze.txt \\
-    -r /tmp/python-image/overrides.txt --override /tmp/python-image/overrides.txt \\
+ && ${PYTHON_VENV_PATH}/bin/python /tmp/python-image/install.py /tmp/python-image/odoo-requirements.txt \\
+    /tmp/python-image/freeze.txt /tmp/python-image/build-constraints.txt \\
  && chown -R root:venv ${PYTHON_VENV_PATH} && chmod -R +220 ${PYTHON_VENV_PATH} \\
- && rm -rf /tmp/python-image /root/.cache
+ && rm -rf /tmp/python-image /tmp/odoo-constraints.txt /root/.cache
 """
 
 
@@ -4800,7 +4876,8 @@ print("ODOO_MANAGER_NEUTRALIZATION_DONE")
         context = self.workspace / ".odoo_manager_runtime" / "python-image"
         context.mkdir(parents=True, exist_ok=True)
         (context / "Dockerfile").write_text(PYTHON_DOCKERFILE, encoding="utf-8")
-        (context / "overrides.py").write_text(PYTHON_OVERRIDES_SCRIPT, encoding="utf-8")
+        (context / "install.py").write_text(PYTHON_INSTALL_SCRIPT, encoding="utf-8")
+        (context / "build-constraints.txt").write_text(PYTHON_BUILD_CONSTRAINTS, encoding="utf-8")
         requirements = self.project_path(project) / "odoo" / "odoo" / "requirements.txt"
         try:
             text = requirements.read_text(encoding="utf-8")

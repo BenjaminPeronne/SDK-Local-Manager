@@ -1,5 +1,4 @@
 import io
-import shutil
 import subprocess
 import tempfile
 import unittest
@@ -15,7 +14,6 @@ from odoo_manager_core.project_service import (
     ODOO_STARTUP_STATUS,
     ODOO_STATE_MARKER,
     PGVECTOR_IMAGE_REQUIRED_MESSAGE,
-    PYTHON_OVERRIDES_SCRIPT,
     MissingPythonDependency,
     NeutralizationRestartError,
     OdooError,
@@ -2228,27 +2226,21 @@ class ProjectServiceTests(unittest.TestCase):
 
         self.assertTrue(any("build" in command for command, _cwd in self.runner.streams))
 
-    def test_python_overrides_keep_only_requirements_that_change_with_the_new_python(self):
-        # Le script tourne avec le Python de l'image, qui a pip ; le .venv des tests n'en a pas toujours.
-        python = shutil.which("python3")
-        if not python or subprocess.run([python, "-c", "import pip._vendor.packaging"]).returncode:
-            self.skipTest("aucun Python avec pip sur ce poste")
-        requirements = self.root / "requirements.txt"
-        requirements.write_text(
-            "Werkzeug==0.16.1 ; python_version <= '3.9'\n"
-            "Werkzeug==2.0.2 ; python_version > '3.9'  # (Jammy)\n"
-            "cryptography==2.6.1; python_version < '3.12'\n"
-            "pytz  # no version pinning\n",
-            encoding="utf-8",
-        )
-        script = self.root / "overrides.py"
-        script.write_text(PYTHON_OVERRIDES_SCRIPT, encoding="utf-8")
-        output = subprocess.run(
-            [python, str(script), str(requirements), "3.10", "3.8"], capture_output=True, text=True, check=True
-        ).stdout
+    def test_python_image_context_installs_from_odoo_requirements(self):
+        self.write_sudokeys_compose()
+        requirements = self.project_path / "odoo" / "odoo" / "requirements.txt"
+        requirements.parent.mkdir(parents=True)
+        requirements.write_text("Werkzeug==2.0.2 ; python_version > '3.9'\n", encoding="utf-8")
 
-        self.assertEqual(output.split("\n")[0], "Werkzeug==2.0.2 ; python_version > '3.9'")
-        self.assertEqual(output.strip().count("\n"), 0)
+        self.service.set_python_version("DEMO", "3.10", log=lambda _line: None)
+
+        context = self.service.workspace / ".odoo_manager_runtime" / "python-image"
+        # Le script tourne dans l'image : ici on vérifie seulement qu'il est livré et valide.
+        compile((context / "install.py").read_text(encoding="utf-8"), "install.py", "exec")
+        self.assertEqual((context / "odoo-requirements.txt").read_text(encoding="utf-8"), requirements.read_text())
+        self.assertIn("setuptools<58", (context / "build-constraints.txt").read_text(encoding="utf-8"))
+        dockerfile = (context / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("install.py /tmp/python-image/odoo-requirements.txt", dockerfile)
 
     def test_update_all_projects_uses_workspace_projects(self):
         other = self.root / "OTHER"
