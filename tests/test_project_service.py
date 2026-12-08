@@ -2361,6 +2361,53 @@ class ProjectServiceTests(unittest.TestCase):
 
         self.assertFalse(self.runner.streams)
 
+    def test_useless_google_line_is_dropped_before_installing(self):
+        # Écrite par d'anciennes versions pour « No module named 'google' » : ce paquet ne sert jamais.
+        requirements = self.project_path / "init" / "requirements_pip.txt"
+        requirements.parent.mkdir(parents=True)
+        requirements.write_text("google\n# outils\ngoogle-genai\n", encoding="utf-8")
+
+        self.service.install_project_pip_requirements("DEMO", log=lambda _line: None)
+
+        self.assertEqual("# outils\ngoogle-genai\n", requirements.read_text(encoding="utf-8"))
+
+    def test_settings_requirements_are_saved_then_installed_in_the_running_container(self):
+        self.runner.statuses = {"odoo-DEMO": "running"}
+
+        self.service.set_project_pip_requirements("DEMO", "google-genai\r\npandas<2\n\n", log=lambda _line: None)
+
+        requirements = self.project_path / "init" / "requirements_pip.txt"
+        self.assertEqual("google-genai\npandas<2\n", requirements.read_text(encoding="utf-8"))
+        self.assertEqual(self.service.project_pip_requirements("DEMO"), "google-genai\npandas<2\n")
+        install, _cwd = self.runner.streams[-1]
+        self.assertEqual(["pip", "install", "-r", "/tmp/odoo-manager-requirements_pip.txt"], install[-4:])
+
+    def test_settings_requirements_of_a_stopped_project_wait_for_its_next_start(self):
+        self.runner.statuses = {"odoo-DEMO": "exited"}
+
+        self.service.set_project_pip_requirements("DEMO", "svglib\n", log=lambda _line: None)
+
+        self.assertEqual("svglib\n", (self.project_path / "init" / "requirements_pip.txt").read_text())
+        self.assertFalse(self.runner.streams)
+
+    def test_settings_requirements_refuse_the_useless_google_package(self):
+        with self.assertRaisesRegex(ValueError, "Ligne 2 .*google-genai"):
+            self.service.set_project_pip_requirements("DEMO", "svglib\ngoogle==3.0.0\n", log=lambda _line: None)
+
+        self.assertFalse((self.project_path / "init" / "requirements_pip.txt").exists())
+
+    def test_settings_requirements_that_pip_refuses_restore_the_previous_list(self):
+        requirements = self.project_path / "init" / "requirements_pip.txt"
+        requirements.parent.mkdir(parents=True)
+        requirements.write_text("svglib\n", encoding="utf-8")
+        self.runner.statuses = {"odoo-DEMO": "running"}
+        self.runner.stream_codes = [0, 1]  # copie dans le conteneur, puis pip
+
+        with self.assertRaisesRegex(RuntimeError, "ancienne liste est remise"):
+            self.service.set_project_pip_requirements("DEMO", "svglib==999\n", log=lambda _line: None)
+
+        self.assertEqual("svglib\n", requirements.read_text(encoding="utf-8"))
+
     def test_python_package_that_does_not_load_falls_back_to_an_older_series(self):
         # pyairtable 3.5.0 se déclare compatible Python 3.8 mais importe typing.TypeAlias (3.10).
         requirements = self.project_path / "init" / "requirements_pip.txt"

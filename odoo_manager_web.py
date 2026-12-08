@@ -334,6 +334,7 @@ API_ACTIONS = (
     "stop_project",
     "set_offline",
     "set_online",
+    "set_pip_requirements",
     "set_python_version",
     "switch_repository_branch",
     "uninstall_module",
@@ -3288,6 +3289,7 @@ def overview(docker=None, databases_max_age=None, odoo_servers_max_age=None):
                 "name": project,
                 "odoo_version": project_odoo_version(project),
                 "python_version": service.project_python_version(project),
+                "pip_requirements": service.project_pip_requirements(project),
                 "odoo_status": odoo_status,
                 # Conteneur démarré, serveur Odoo absent : Traefik répondrait 502 Bad Gateway.
                 "odoo_server": odoo_servers.get(project),
@@ -4374,6 +4376,11 @@ def start_project_job(job, project):
         project_service().start_project(project, log=job.add)
     finally:
         invalidate_traefik_detection()
+
+
+def set_pip_requirements_job(job, project, text):
+    project = validate_project(project)
+    project_service().set_project_pip_requirements(project, text, log=job.add)
 
 
 def set_python_version_job(job, project, version):
@@ -9922,6 +9929,12 @@ JOB_ACTIONS = {
         resources={"mobile"},
     ),
     "update_project": project_job("MAJ projet {project}", update_project_job),
+    "set_pip_requirements": lambda payload: Job(
+        f"Paquets Python de {payload_project(payload)}",
+        set_pip_requirements_job,
+        (payload_project(payload), str(payload.get("pip_requirements") or "")),
+        project=payload_project(payload),
+    ),
     "set_python_version": lambda payload: Job(
         f"Version de Python de {payload_project(payload)}",
         set_python_version_job,

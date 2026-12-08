@@ -11,6 +11,8 @@ export type Project = {
   odoo_version?: string;
   /** Version de Python choisie dans les réglages ; vide : celle de l'image. */
   python_version?: string;
+  /** Contenu de init/requirements_pip.txt ; vide sans fichier. */
+  pip_requirements?: string;
   url: string;
   database_manager_url: string;
   databases: string[];

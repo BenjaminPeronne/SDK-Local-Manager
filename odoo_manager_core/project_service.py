@@ -402,6 +402,16 @@ done
 # Interpréteur d'Odoo : celui du venv de l'image, sinon python3. `$0` porte le script, `$@` ses arguments.
 # Copie de init/requirements_pip.txt du projet, lue par pip dans le conteneur Odoo.
 CONTAINER_PIP_REQUIREMENTS = "/tmp/odoo-manager-requirements_pip.txt"
+# Paquet PyPI sans rapport avec les outils Google (un outil de recherche web) : aucun module Odoo n'en
+# a besoin. D'anciennes versions du gestionnaire l'ajoutaient pour « No module named 'google' ».
+USELESS_PIP_PACKAGES = {"google"}
+
+
+def pip_requirement_name(line):
+    """« Pandas_x>=2 ; python_version>'3.9' » → « pandas-x » ; « # … » → « # »."""
+    return re.split(r"[\s<>=!~\[;@]", line.strip(), maxsplit=1)[0].lower().replace("_", "-")
+
+
 ODOO_PYTHON_PREFIX = 'py=/home/_venv/bin/python; [ -x "$py" ] || py=python3; '
 # Versions proposées : celles pour lesquelles Odoo fixe ses paquets (Ubuntu Jammy et Noble).
 PYTHON_VERSIONS = ("3.10", "3.12")
@@ -2729,8 +2739,65 @@ class ProjectService:
             raise RuntimeError("Impossible de recréer le conteneur Odoo du projet pour corriger la route du websocket.")
         return True
 
+    def pip_requirements_path(self, project):
+        return self.project_path(project) / "init" / "requirements_pip.txt"
+
+    def project_pip_requirements(self, project):
+        """Contenu de init/requirements_pip.txt, affiché dans les réglages ; vide sans fichier."""
+        try:
+            return self.pip_requirements_path(project).read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            return ""
+
+    def drop_useless_pip_requirements(self, project, log=None):
+        requirements = self.pip_requirements_path(project)
+        lines = self.project_pip_requirements(project).splitlines()
+        kept = [line for line in lines if pip_requirement_name(line) not in USELESS_PIP_PACKAGES]
+        if len(kept) == len(lines):
+            return
+        requirements.write_text("".join(f"{line}\n" for line in kept), encoding="utf-8")
+        self.log(
+            log,
+            "Ligne « google » retirée de init/requirements_pip.txt : ce paquet n'a rien à voir avec les outils Google.",
+        )
+
+    def set_project_pip_requirements(self, project, text, log=None):
+        """Enregistre la liste saisie dans les réglages, puis l'installe si le conteneur Odoo tourne.
+
+        Un échec de pip remet l'ancienne liste : sinon chaque démarrage échouerait sur la même ligne."""
+        lines = [line.rstrip() for line in str(text or "").splitlines()]
+        while lines and not lines[-1]:
+            lines.pop()
+        for number, line in enumerate(lines, start=1):
+            if pip_requirement_name(line) in USELESS_PIP_PACKAGES:
+                raise ValueError(
+                    f"Ligne {number} : le paquet « google » n'a rien à voir avec les outils Google. Indique le "
+                    "vrai paquet : google-genai, google-auth, google-cloud-storage…"
+                )
+        requirements = self.pip_requirements_path(project)
+        previous = requirements.read_bytes() if requirements.exists() else None
+        requirements.parent.mkdir(parents=True, exist_ok=True)
+        requirements.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+        self.log(log, "Liste des paquets Python enregistrée dans init/requirements_pip.txt.")
+        if not self.is_running(f"odoo-{project}"):
+            self.log(log, "Le projet est arrêté : les paquets seront installés à son prochain démarrage.")
+            return
+        try:
+            self.install_project_pip_requirements(project, log=log)
+        except RuntimeError as exc:
+            if previous is None:
+                requirements.unlink(missing_ok=True)
+            else:
+                requirements.write_bytes(previous)
+            raise RuntimeError(
+                "Ces paquets ne s'installent pas (version inconnue, ou incompatible avec le Python du projet) : "
+                "l'ancienne liste est remise en place. Le détail est dans le journal."
+            ) from exc
+        self.log(log, "Paquets installés. Redémarre le projet pour qu'Odoo charge les versions changées.")
+
     def install_project_pip_requirements(self, project, log=None):
-        requirements = self.project_path(project) / "init" / "requirements_pip.txt"
+        self.drop_useless_pip_requirements(project, log=log)
+        requirements = self.pip_requirements_path(project)
         try:
             has_requirements = any(
                 line.strip() and not line.lstrip().startswith("#")
@@ -2780,14 +2847,9 @@ class ProjectService:
 
         Une contrainte de version (« pyairtable<3 ») remplace la ligne du même paquet ; un nom seul
         ne touche pas une ligne existante, contrainte ou non."""
-        requirements = self.project_path(project) / "init" / "requirements_pip.txt"
-        try:
-            content = requirements.read_text(encoding="utf-8", errors="ignore")
-        except FileNotFoundError:
-            content = ""
-
-        def name(line):
-            return re.split(r"[\s<>=!~\[;@]", line.strip(), maxsplit=1)[0].lower().replace("_", "-")
+        requirements = self.pip_requirements_path(project)
+        content = self.project_pip_requirements(project)
+        name = pip_requirement_name
 
         lines = content.splitlines()
         same = [
@@ -4698,6 +4760,8 @@ print("ODOO_MANAGER_NEUTRALIZATION_DONE")
         container = f"odoo-{project}"
         self.recover_odoo_container_name(project, container, log=log)
         self.register_start_revert(project, path, log=log)
+        # Le conteneur installe init/requirements_pip.txt à son démarrage : nettoyé avant.
+        self.drop_useless_pip_requirements(project, log=log)
         self.fix_macos_localtime_mount(compose, log=log)
         self.fix_postgres_healthcheck_start_period(compose, log=log)
         self.align_websocket_route(project, log=log, recreate=False)
