@@ -600,8 +600,8 @@ for dist in metadata.distributions():
     tops = tops or {str(path).split("/")[0] for path in dist.files or ()}
     for top in tops:
         owners.setdefault(top, dist.metadata["Name"])
-tops = [frame.filename.split("-packages/")[1].split("/")[0]
-        for frame in reversed(traceback.extract_tb(failed.__traceback__)) if "-packages/" in frame.filename]
+paths = [frame.filename.replace(os.sep, "/") for frame in reversed(traceback.extract_tb(failed.__traceback__))]
+tops = [path.split("-packages/")[1].split("/")[0] for path in paths if "-packages/" in path]
 broken = [norm(owners[top]) for top in tops if top in owners]
 spec = util.find_spec("odoo")
 pins = {}
