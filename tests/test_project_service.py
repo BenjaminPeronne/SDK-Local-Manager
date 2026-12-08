@@ -2476,6 +2476,25 @@ class ProjectServiceTests(unittest.TestCase):
 
         self.assertFalse((self.project_path / "init" / "requirements_pip.txt").exists())
 
+    def test_package_without_any_version_for_this_python_says_so(self):
+        output = [
+            "ERROR: Could not find a version that satisfies the requirement google-genai (from versions: none)",
+            "ERROR: No matching distribution found for google-genai",
+            "Python 3.8.10",
+        ]
+
+        def stream(command, cwd=None, log=None):
+            for line in output:
+                log(line)
+            return 1
+
+        with patch.object(self.service, "stream", side_effect=stream):
+            with self.assertRaisesRegex(RuntimeError, "ne fonctionne avec Python 3.8"):
+                self.service.install_python_package("DEMO", "google-genai", log=lambda _line: None)
+            output.insert(0, "WARNING: Retrying (Retry(total=4)) after connection broken by NewConnectionError")
+            with self.assertRaisesRegex(RuntimeError, "réseau"):
+                self.service.install_python_package("DEMO", "google-genai", log=lambda _line: None)
+
     def test_older_version_bound_drops_the_current_series(self):
         self.assertEqual("3", older_version_bound("3.5.0"))
         self.assertEqual("0.8", older_version_bound("0.8.1"))

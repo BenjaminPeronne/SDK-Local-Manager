@@ -2939,18 +2939,36 @@ class ProjectService:
         self.record_python_requirement(project, requirement, log=log)
 
     def _pip_install(self, project, requirement, log):
+        lines = []
+
+        def collect(line):
+            lines.append(str(line))
+            self.log(log, line)
+
         code = self.stream(
             self.docker(
                 "exec",
                 f"odoo-{project}",
                 "sh",
                 "-c",
-                ODOO_PYTHON_PREFIX + 'exec "$py" -m pip install --disable-pip-version-check "$0"',
+                ODOO_PYTHON_PREFIX
+                + '"$py" -m pip install --disable-pip-version-check "$0" || { s=$?; "$py" -V; exit $s; }',
                 requirement,
             ),
-            log=log,
+            log=collect,
         )
         if code != 0:
+            output = "\n".join(lines[-200:])
+            python = re.search(r"Python (\d+\.\d+)", output)
+            offline = re.search(r"Retrying \(|NewConnectionError|name resolution|Network is unreachable", output)
+            if "No matching distribution found" in output and not offline:
+                # pip n'a trouvé aucune version publiée pour ce Python (google-genai exige 3.9, Odoo 15 tourne en 3.8).
+                raise RuntimeError(
+                    f"Aucune version du paquet Python « {requirement} » ne fonctionne avec Python "
+                    f"{python.group(1) if python else 'du conteneur'}, celui de cette version d'Odoo (ou son nom "
+                    "est inexact). Le module qui l'utilise ne peut pas tourner ici : désinstalle-le de la base, ou "
+                    "fais en sorte que son code se passe de ce paquet quand il est absent."
+                )
             raise RuntimeError(
                 f"Le paquet Python « {requirement} » n'a pas pu être installé dans le conteneur Odoo (réseau, nom de "
                 "paquet différent…). Ajoute-le à init/requirements_pip.txt à la racine du projet, puis redémarre."
