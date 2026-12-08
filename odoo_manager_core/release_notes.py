@@ -13,6 +13,18 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.64.0",
+        "2026-12-08",
+        (
+            "Quand une installation est refusée parce qu’un module coché a besoin d’un module absent du projet, "
+            "un bouton relance l’installation des autres modules sans lui.",
+            "Une installation de plus de trois modules affiche un titre court, avec leur nombre ; la liste "
+            "complète reste dans le détail de l’action.",
+            "Avec Odoo 18, un paquet Python manquant est maintenant reconnu sous son vrai nom. La ligne "
+            "« External » ajoutée par erreur à la liste des paquets du projet est retirée automatiquement.",
+        ),
+    ),
+    (
         "0.63.0",
         "2026-12-08",
         (
