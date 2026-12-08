@@ -13,6 +13,17 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.66.0",
+        "2026-12-08",
+        (
+            "La notification de lancement d’une action devient sa notification de fin, au lieu d’en ajouter "
+            "une seconde ; les notifications liées tiennent sur quatre lignes au plus.",
+            "Quand un paquet Python demandé par un module n’existe pas pour le Python de cette version "
+            "d’Odoo, le message le dit et indique quoi faire du module, au lieu de proposer une installation "
+            "qui ne pourra pas aboutir.",
+        ),
+    ),
+    (
         "0.65.0",
         "2026-12-08",
         (
