@@ -376,9 +376,25 @@ function reducedEffects(featureStatus) {
   return !String(featureStatus?.gpu_compositing || "").startsWith("enabled");
 }
 
+/**
+ * Taille de fenêtre et zoom adaptés à la zone utile de l'écran (en points, mise à l'échelle du système déjà
+ * appliquée) : sur 1920×1080 à 150 % (1280×680 utiles) ou 1366×768, l'interface pensée pour 1440×900 paraît
+ * grossie et déborde. On réduit le zoom pour garder au moins 1280×760 de place, sans descendre sous 80 %
+ * (lisibilité).
+ */
+function windowFit(workArea) {
+  const zoom = Math.min(1, Math.max(0.8, Math.min(workArea.width / 1280, workArea.height / 760)));
+  return {
+    width: Math.min(1440, workArea.width),
+    height: Math.min(900, workArea.height),
+    zoom: Math.round(zoom * 100) / 100,
+  };
+}
+
 module.exports = {
   APP_ORIGIN,
   reducedEffects,
+  windowFit,
   API_TOKEN_HEADER,
   Backend,
   apiTokenPath,

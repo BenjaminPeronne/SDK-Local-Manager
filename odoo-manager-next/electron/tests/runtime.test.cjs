@@ -9,6 +9,7 @@ const { spawn } = require("node:child_process");
 const {
   Backend,
   reducedEffects,
+  windowFit,
   apiTokenPath,
   configPath,
   mergeWslenv,
@@ -310,4 +311,15 @@ test("effects are reduced only when the window is composed without a graphics ca
   assert.equal(reducedEffects({ gpu_compositing: "disabled_software" }), true);
   assert.equal(reducedEffects({ gpu_compositing: "unavailable_off" }), true);
   assert.equal(reducedEffects({}), true);
+});
+
+test("windowFit adapte taille et zoom à la zone utile de l'écran", () => {
+  // MacBook / grand écran : rien ne change.
+  assert.deepEqual(windowFit({ width: 1470, height: 919 }), { width: 1440, height: 900, zoom: 1 });
+  // 1920×1080 à 150 % sous Windows (barre des tâches déduite).
+  assert.deepEqual(windowFit({ width: 1280, height: 672 }), { width: 1280, height: 672, zoom: 0.88 });
+  // 1366×768 : léger dézoom.
+  assert.deepEqual(windowFit({ width: 1366, height: 728 }), { width: 1366, height: 728, zoom: 0.96 });
+  // Très petit écran : plancher de lisibilité.
+  assert.equal(windowFit({ width: 1024, height: 540 }).zoom, 0.8);
 });

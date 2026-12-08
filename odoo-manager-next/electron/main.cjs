@@ -10,6 +10,7 @@ const {
   session,
   Menu,
   safeStorage,
+  screen,
 } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -22,6 +23,7 @@ const {
   apiTokenPath,
   configPath,
   reducedEffects,
+  windowFit,
   externalUrl,
   staticPath,
   contentPolicy,
@@ -534,10 +536,11 @@ async function start() {
       { role: "windowMenu" },
     ]),
   );
+  const fit = windowFit(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea);
   window = new BrowserWindow({
     title: "SDK Local Manager",
-    width: 1440,
-    height: 900,
+    width: fit.width,
+    height: fit.height,
     minWidth: 360,
     minHeight: 640,
     show: false,
@@ -564,6 +567,20 @@ async function start() {
   });
   window.webContents.on("will-attach-webview", (event) => event.preventDefault());
   window.webContents.on("render-process-gone", (_event, details) => backend.log(JSON.stringify(details)));
+  // Zoom recalculé au chargement (efface un Ctrl+molette resté mémorisé) et quand la fenêtre change d'écran
+  // ou que l'échelle de l'écran change ; un zoom manuel tient jusqu'au prochain de ces événements.
+  let fittedArea = "";
+  const applyZoom = (force) => {
+    if (!window || window.isDestroyed()) return;
+    const { workArea } = screen.getDisplayMatching(window.getBounds());
+    const key = `${workArea.width}x${workArea.height}`;
+    if (!force && key === fittedArea) return;
+    fittedArea = key;
+    window.webContents.setZoomFactor(windowFit(workArea).zoom);
+  };
+  window.webContents.on("did-finish-load", () => applyZoom(true));
+  window.on("moved", () => applyZoom(false));
+  screen.on("display-metrics-changed", () => applyZoom(false));
   window.once("ready-to-show", () => {
     if (!smokePath) window.show();
   });
