@@ -20,6 +20,7 @@ from .command_output import (
     missing_view_field,
     partially_initialized_import,
     python_package_for_import,
+    python_version_requirement,
 )
 from .manifests import read_manifest_dict
 from .platform import (
@@ -842,11 +843,13 @@ class NeutralizationRestartError(RuntimeError):
 class MissingPythonDependency(OdooError):
     """Odoo ne charge pas une base faute d'un paquet Python dans son conteneur."""
 
-    def __init__(self, import_name, reason=""):
+    def __init__(self, import_name, reason="", requirement=""):
         self.import_name = import_name
-        self.package = python_package_for_import(import_name)
+        # Avec `requirement` (« authlib>=1.6.12,<1.7.0 »), le paquet est là mais dans une version refusée.
+        self.package = requirement or python_package_for_import(import_name)
+        problem = "n'est pas dans une version acceptée" if requirement else "manque"
         super().__init__(
-            f"Odoo ne charge pas la base : le paquet Python « {self.package} » manque dans le conteneur. {reason}".strip()
+            f"Odoo ne charge pas la base : le paquet Python « {self.package} » {problem} dans le conteneur. {reason}".strip()
         )
 
 
@@ -2237,9 +2240,10 @@ class ProjectService:
             return
         last_failure = lines[max(failures[-1] - 60, 0) :]
         reason = self.odoo_command_failure_reason(last_failure)
-        import_name = missing_python_import("\n".join(last_failure))
+        failure_text = "\n".join(last_failure)
+        import_name = missing_python_import(failure_text)
         if import_name:
-            raise MissingPythonDependency(import_name, reason)
+            raise MissingPythonDependency(import_name, reason, python_version_requirement(failure_text))
         if len(failures) >= REGISTRY_FAILURES_BEFORE_ABORT:
             self.odoo_startup_diagnostics(container, log=log)
             raise OdooError(f"Odoo n'arrive pas à ouvrir la base ({len(failures)} essais). {reason}")
@@ -2532,7 +2536,7 @@ class ProjectService:
                 if exc.package in installed or len(installed) >= MAX_AUTOMATIC_PYTHON_INSTALLS:
                     raise
                 installed.append(exc.package)
-                self.log(log, f"Un module de la base a besoin du paquet Python {exc.package}, absent du conteneur.")
+                self.log(log, f"Un module de la base a besoin du paquet Python {exc.package}, absent ou dans une autre version.")
                 self.install_python_package(project, exc.package, log=log, import_name=exc.import_name)
             self.stop_odoo_server(project, log=log, sleep=sleep)
             launch()
@@ -2908,25 +2912,27 @@ class ProjectService:
         Avec `import_name`, l'import est vérifié : une version publiée pour ce Python mais qui ne s'y
         charge pas (pyairtable 3.5.0 sous Python 3.8) est remplacée par la dernière d'une série antérieure.
         """
-        if not re.fullmatch(r"[A-Za-z0-9][\w.\-]*", package):
+        # `package` peut porter une contrainte (« authlib>=1.6.12,<1.7.0 ») : pip remplace alors la version refusée.
+        if not re.fullmatch(r"[A-Za-z0-9][\w.\-]*(?:[<>=!~][\w.,<>=!~*]*)?", package):
             raise ValueError(f"Nom de paquet Python invalide : {package}")
+        name = re.split(r"[<>=!~]", package, maxsplit=1)[0]
         self.log(log, f"Installation du paquet Python {package} dans odoo-{project}...")
         self._pip_install(project, package, log)
         requirement = package
         for attempt in range(MAX_PYTHON_PACKAGE_DOWNGRADES + 1 if import_name else 0):
-            error, version = self.python_import_error(project, import_name, package)
+            error, version = self.python_import_error(project, import_name, name)
             if not error:
                 break
             bound = older_version_bound(version)
             if not bound or attempt == MAX_PYTHON_PACKAGE_DOWNGRADES:
                 raise RuntimeError(
-                    f"Le paquet Python « {package} » {version} est installé mais ne se charge pas dans le "
+                    f"Le paquet Python « {name} » {version} est installé mais ne se charge pas dans le "
                     f"conteneur Odoo : {error}"
                 )
-            requirement = f"{package}<{bound}"
+            requirement = f"{name}<{bound}"
             self.log(
                 log,
-                f"{package} {version} ne se charge pas avec le Python du conteneur ({error}). "
+                f"{name} {version} ne se charge pas avec le Python du conteneur ({error}). "
                 f"Installation d'une version antérieure : {requirement}",
             )
             self._pip_install(project, requirement, log)
@@ -4673,6 +4679,14 @@ except ImportError:
 else:
     print("ODOO_MANAGER_NEUTRALIZATION_MODE=native")
     neutralize_database(env.cr)
+    # Odoo saute sans rien dire le script d'un module installé dont il ne trouve pas le code.
+    try:
+        from odoo.modules.module import get_module_path
+        from odoo.modules.neutralize import get_installed_modules
+        skipped = [name for name in get_installed_modules(env.cr) if not get_module_path(name, display_warning=False)]
+    except Exception:
+        skipped = []
+    print("ODOO_MANAGER_NEUTRALIZATION_SKIPPED=" + ",".join(sorted(skipped)))
 
 # Le SQL natif insère un SMTP factice à chaque passe, et les passes précédentes en ont
 # parfois archivé : les archivés comptent aussi. N'en conserver qu'un rend l'action réellement
@@ -4711,12 +4725,16 @@ print("ODOO_MANAGER_NEUTRALIZATION_DONE")
             self._neutralization_shell_command(),
         )
         mode = None
+        skipped = []
 
         def capture(line):
             nonlocal mode
             value = str(line).strip()
             if value in {"ODOO_MANAGER_NEUTRALIZATION_MODE=partial", "ODOO_MANAGER_NEUTRALIZATION_MODE=native"}:
                 mode = value.rsplit("=", 1)[1]
+            if value.startswith("ODOO_MANAGER_NEUTRALIZATION_SKIPPED="):
+                skipped.extend(name for name in value.split("=", 1)[1].split(",") if name)
+                return
             self.log(log, line)
 
         code = self.stream(command, log=capture)
@@ -4728,7 +4746,41 @@ print("ODOO_MANAGER_NEUTRALIZATION_DONE")
         # Odoo 12 à 15 n'ont pas de script pour la banque, les modules OCA non plus à aucune version.
         self.run_postgres_sql(project, db_name, database_restore.BANK_SYNC_NEUTRALIZATION_SQL)
         self.verify_database_neutralization(project, db_name, log=log)
+        self.report_remaining_external_access(project, db_name, skipped, log=log)
         return mode
+
+    def report_remaining_external_access(self, project, db_name, skipped_modules=(), log=None):
+        """Signale, sans les effacer, les accès à des services extérieurs que la neutralisation n'a pas
+        coupés : vider un champ qu'on ne connaît pas peut casser le module qui s'en sert."""
+        skipped_modules = list(skipped_modules)
+        if skipped_modules:
+            shown = ", ".join(skipped_modules[:10]) + (
+                f" et {len(skipped_modules) - 10} autre(s)" if len(skipped_modules) > 10 else ""
+            )
+            self.log(
+                log,
+                f"- À vérifier : {len(skipped_modules)} module(s) installé(s) dans la base sans leur code dans le "
+                f"projet ({shown}). Odoo n'a pas pu couper leurs connexions éventuelles.",
+            )
+        try:
+            columns = self._postgres_lines(project, db_name, database_restore.REMAINING_EXTERNAL_ACCESS_SQL, timeout=120)
+            parameters = self._postgres_lines(project, db_name, database_restore.REMAINING_EXTERNAL_PARAMETERS_SQL)
+        except RuntimeError as exc:
+            self.log(log, f"- Recherche des accès à des services extérieurs impossible : {exc}")
+            return
+        found = [line.split("|") for line in columns]
+        if not found and not parameters:
+            self.log(log, "- Aucun jeton, clé ou mot de passe d'un service extérieur repéré dans la base")
+            return
+        self.log(
+            log,
+            "- À vérifier avant les essais : jetons, clés ou mots de passe de services extérieurs encore remplis "
+            "(laissés tels quels, ils peuvent faire appeler les vrais services) :",
+        )
+        for table, column, count in found:
+            self.log(log, f"    {table}.{column} : {count} fiche(s)")
+        for key in parameters:
+            self.log(log, f"    paramètre système {key}")
 
     def run_odoo_neutralize_command(self, project, db_name, log=None):
         container = f"odoo-{project}"

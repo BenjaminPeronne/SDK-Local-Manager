@@ -6,6 +6,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import ANY, patch
 
+from odoo_manager_core import database_restore
 from odoo_manager_core.config import ManagerSettings
 from odoo_manager_core.project_service import (
     COLLATION_MISMATCH_SQL,
@@ -2425,6 +2426,47 @@ class ProjectServiceTests(unittest.TestCase):
         self.assertEqual(["pyairtable", "pyairtable<3"], [command[-1] for command, _cwd in self.runner.streams])
         self.assertEqual("astor\npyairtable<3\n", requirements.read_text(encoding="utf-8"))
         self.assertFalse(checks)
+
+    def test_remaining_external_access_is_listed_without_being_erased(self):
+        answers = {
+            database_restore.REMAINING_EXTERNAL_ACCESS_SQL: ["res_company|fr_chorus_api_password|1"],
+            database_restore.REMAINING_EXTERNAL_PARAMETERS_SQL: ["microsoft_calendar_client_secret"],
+        }
+        lines = []
+        with patch.object(self.service, "_postgres_lines", side_effect=lambda _p, _d, query, timeout=30: answers[query]):
+            self.service.report_remaining_external_access("DEMO", "db", ["sale_shopify"], log=lines.append)
+
+        text = "\n".join(lines)
+        self.assertIn("sale_shopify", text)
+        self.assertIn("res_company.fr_chorus_api_password : 1 fiche(s)", text)
+        self.assertIn("paramètre système microsoft_calendar_client_secret", text)
+
+    def test_nothing_left_to_cut_says_so(self):
+        lines = []
+        with patch.object(self.service, "_postgres_lines", return_value=[]):
+            self.service.report_remaining_external_access("DEMO", "db", log=lines.append)
+
+        self.assertEqual(["- Aucun jeton, clé ou mot de passe d'un service extérieur repéré dans la base"], lines)
+
+    def test_refused_version_is_replaced_and_noted_with_its_constraint(self):
+        requirements = self.project_path / "init" / "requirements_pip.txt"
+        requirements.parent.mkdir(parents=True)
+        requirements.write_text("authlib\n", encoding="utf-8")
+        checked = []
+        capture = self.runner.capture
+        self.runner.capture = lambda command, cwd=None, timeout=10: (
+            checked.append(command[-1]) or (0, "")
+            if any("import_module" in part for part in command)
+            else capture(command, cwd, timeout)
+        )
+
+        self.service.install_python_package(
+            "DEMO", "authlib>=1.6.12,<1.7.0", log=lambda _line: None, import_name="authlib"
+        )
+
+        self.assertEqual(["authlib>=1.6.12,<1.7.0"], [command[-1] for command, _cwd in self.runner.streams])
+        self.assertEqual(["authlib"], checked)
+        self.assertEqual("authlib>=1.6.12,<1.7.0\n", requirements.read_text(encoding="utf-8"))
 
     def test_python_package_that_never_loads_is_reported(self):
         self.runner.capture = lambda command, cwd=None, timeout=10: (1, "ImportError: libfoo.so\nVERSION=0.1.0")

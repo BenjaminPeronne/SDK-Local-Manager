@@ -4625,8 +4625,11 @@ def neutralize_restored_database(job, service, project, db_name):
         except NeutralizationRestartError:
             raise
         except RuntimeError as exc:
-            import_name = missing_python_import("\n".join(lines[-400:]))
-            package = python_package_for_import(import_name) if import_name else ""
+            recent = "\n".join(lines[-400:])
+            import_name = missing_python_import(recent)
+            package = python_version_requirement(recent) or (
+                python_package_for_import(import_name) if import_name else ""
+            )
             if not package or package in installed or len(installed) >= MAX_AUTO_DEPENDENCY_FIXES:
                 raise OdooError(
                     f"La base {db_name} est restaurée, crons métier, serveurs de messagerie et synchronisation "

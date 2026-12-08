@@ -133,6 +133,43 @@ END
 $$;
 """.strip()
 
+# Accès à un service extérieur encore renseignés après neutralisation : jetons, clés et mots de passe
+# des modules OCA ou spécifiques, qu'aucun script de neutralisation ne connaît. Repérés au nom de la
+# colonne ; les valeurs factices posées par Odoo (« dummy », « duplicate », « …+disabled ») ne comptent pas.
+EXTERNAL_ACCESS_NAME_PATTERN = r"(token|api_?key|secret|password|passwd|passphrase|client_id|webhook|private_key)"
+NEUTRALIZED_VALUE_PATTERN = r"^(dummy|duplicate|neutralization|true$|false$)|\+disabled$"
+REMAINING_EXTERNAL_ACCESS_SQL = f"""
+SELECT table_name, column_name, n FROM (
+    SELECT c.table_name::text AS table_name, c.column_name::text AS column_name,
+           (xpath('/row/n/text()', query_to_xml(format(
+               'SELECT count(*) AS n FROM %I WHERE NULLIF(btrim(%I), '''') IS NOT NULL AND %I !~* %L',
+               c.table_name, c.column_name, c.column_name, '{NEUTRALIZED_VALUE_PATTERN}'
+           ), false, true, '')))[1]::text::int AS n
+      FROM information_schema.columns c
+      JOIN pg_class t ON t.relname = c.table_name AND t.relnamespace = 'public'::regnamespace AND t.relkind = 'r'
+     WHERE c.table_schema = 'public'
+       AND c.data_type IN ('character varying', 'text')
+       AND c.column_name ~* '{EXTERNAL_ACCESS_NAME_PATTERN}'
+       -- Liens de partage du portail, connexion des utilisateurs à Odoo, clés d'API et webhooks entrants,
+       -- empreintes de signature : rien de tout ça n'appelle un service extérieur.
+       AND c.column_name NOT IN ('access_token', 'signup_token', 'totp_secret', 'webhook_uuid')
+       AND (c.table_name, c.column_name) <> ('res_users', 'password')
+       -- Serveurs de messagerie et synchronisation bancaire : déjà coupés et contrôlés à part.
+       AND c.table_name NOT IN ('res_users_apikeys', 'ir_mail_server', 'fetchmail_server', 'account_online_link', 'sign_log')
+       AND c.table_name NOT IN (SELECT replace(model, '.', '_') FROM ir_model WHERE transient)
+) found
+ WHERE n > 0
+ ORDER BY table_name, column_name;
+""".strip()
+REMAINING_EXTERNAL_PARAMETERS_SQL = f"""
+SELECT key FROM ir_config_parameter
+ WHERE key ~* '{EXTERNAL_ACCESS_NAME_PATTERN}'
+   AND key <> 'database.secret'
+   AND NULLIF(btrim(value), '') IS NOT NULL
+   AND value !~* '{NEUTRALIZED_VALUE_PATTERN}'
+ ORDER BY key;
+""".strip()
+
 # Valeurs qu'Odoo régénère pour une copie (ir.config_parameter.init(force=True) à la restauration) :
 # une copie ne doit pas partager l'identité de la base d'origine auprès des services Odoo.
 NEUTRALIZATION_SAFETY_SQL = (
