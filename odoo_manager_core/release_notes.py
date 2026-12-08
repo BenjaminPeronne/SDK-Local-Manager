@@ -13,6 +13,14 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.66.2",
+        "2026-12-08",
+        (
+            "La recherche du paquet Python qui empêche Odoo de démarrer reconnaît aussi les chemins écrits à "
+            "la manière de Windows, ce qui débloque la publication de la version Windows du gestionnaire.",
+        ),
+    ),
+    (
         "0.66.1",
         "2026-12-08",
         (
