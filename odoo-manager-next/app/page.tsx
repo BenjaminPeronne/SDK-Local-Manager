@@ -1773,12 +1773,15 @@ export default function Home() {
           ref={setProjectPanel}
           className={cn(
             "min-w-0 flex-1 overflow-x-clip",
+            // L'accueil occupe toute la hauteur du panneau : le tapis de neige de Noël repose alors en bas.
+            showWelcome && "flex flex-col",
             refinedInterface &&
               "sdk-panel lg:my-2 lg:mr-2 lg:h-[calc(100vh-1rem)] lg:overflow-y-auto lg:rounded-2xl lg:border",
           )}
         >
           {/* Les onglets vivent dans l'en-tête avec l'interface affinée : Tabs englobe donc tout le panneau. */}
           <Tabs
+            className={cn(showWelcome && "flex flex-1 flex-col")}
             value={activeTab}
             onValueChange={(value) => {
               if (value === "logs") enableLogAutoFollow();
@@ -1817,7 +1820,13 @@ export default function Home() {
               />
             )}
 
-            <div className={cn("mx-auto max-w-[1500px] px-4 py-4", showFloatingModuleActions && "pb-32 xl:pb-24")}>
+            <div
+              className={cn(
+                "mx-auto max-w-[1500px] px-4 py-4",
+                showFloatingModuleActions && "pb-32 xl:pb-24",
+                showWelcome && "flex w-full flex-1 flex-col",
+              )}
+            >
               {apiUnavailable && (
                 <ApiUnavailableNotice
                   desktopRuntime={desktopRuntime}

@@ -539,28 +539,76 @@ textarea {
   }
 }
 
-/* Les cadeaux tombent comme les œufs de Pâques, en se balançant, et s'effacent comme les flocons. */
+/* Tapis de neige collé au bas de la zone visible (`sticky`), derrière le contenu. Le fond s'épaissit
+   une seule fois pendant une minute et demie puis ne bouge plus : plus rien à recalculer ensuite. */
+.sdk-snowbank {
+  position: sticky;
+  bottom: 0;
+  flex-shrink: 0;
+  height: 30px;
+  margin-top: auto;
+}
+.sdk-snowbank > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.sdk-snowbank-back {
+  fill: hsl(208 40% 88%);
+  transform-origin: 50% 100%;
+  animation: sdk-snowbank-grow 90s ease-out both;
+}
+.sdk-snowbank-front {
+  fill: hsl(208 45% 95%);
+}
+.dark .sdk-snowbank-back {
+  fill: hsl(210 15% 78% / 0.75);
+}
+.dark .sdk-snowbank-front {
+  fill: hsl(0 0% 100% / 0.8);
+}
+@keyframes sdk-snowbank-grow {
+  from {
+    transform: scaleY(0.35);
+  }
+}
+
+/* Chaque cadeau tombe une seule fois, en accélérant et en se redressant, s'écrase un peu à l'impact,
+   rebondit à peine puis reste posé : la pile se forme pendant la première demi-minute. Sa base est prise
+   dans la neige du devant, dessinée par-dessus. */
 .sdk-gift {
   position: absolute;
-  inset-block: 0;
+  margin-bottom: 4px;
   width: var(--gift-size);
-  animation: sdk-gift-fall var(--gift-duration) linear var(--gift-delay) infinite;
+  transform-origin: 50% 100%;
+  animation: sdk-gift-drop 2.2s var(--gift-delay) both;
 }
 .sdk-gift-shape {
   display: block;
   width: 100%;
-  margin-top: calc(-1.4 * var(--gift-size));
-  opacity: 0.8;
-  transform-origin: 50% 0;
-  animation: sdk-egg-sway var(--gift-sway) ease-in-out var(--gift-delay) infinite alternate;
+  transform: rotate(var(--gift-tilt));
+  transform-origin: 50% 100%;
 }
-@keyframes sdk-gift-fall {
-  66% {
-    opacity: 1;
+@keyframes sdk-gift-drop {
+  from {
+    transform: translate3d(0, -100vh, 0) rotate(var(--gift-spin));
+    animation-timing-function: cubic-bezier(0.45, 0, 1, 0.6);
+  }
+  70% {
+    transform: translate3d(0, 0, 0) rotate(0) scale(1.14, 0.8);
+    animation-timing-function: ease-out;
+  }
+  80% {
+    transform: translate3d(0, -5px, 0) scale(0.96, 1.05);
+    animation-timing-function: ease-in;
+  }
+  90% {
+    transform: translate3d(0, 0, 0) scale(1.05, 0.94);
+    animation-timing-function: ease-out;
   }
   to {
-    opacity: 0;
-    transform: translate3d(0, calc(100% + 48px), 0);
+    transform: translate3d(0, 0, 0);
   }
 }
 

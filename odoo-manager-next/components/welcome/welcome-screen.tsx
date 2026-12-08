@@ -62,7 +62,7 @@ export function WelcomeScreen({
   onRefresh: () => void;
 }) {
   return (
-    <div className="relative isolate mx-auto flex max-w-[1500px] flex-col items-center px-4 py-12 text-center sm:py-16">
+    <div className="relative isolate mx-auto flex w-full max-w-[1500px] flex-1 flex-col items-center px-4 py-12 text-center sm:py-16">
       {season === "christmas" && <Snowfall />}
       {season === "easter" && <EasterEggs />}
       {season === "halloween" && <Bats />}

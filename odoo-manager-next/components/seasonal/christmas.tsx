@@ -56,26 +56,47 @@ const GIFT_COLORS = [
   { box: "#e7b43c", lid: "#cf9c2c", ribbon: "#2f8f5b" },
 ];
 
-// Peu de cadeaux, et lents : de petites touches parmi les flocons, pas une averse.
-const GIFTS = Array.from({ length: 6 }, (_, index) => {
-  const spread = (index * 0.618034 + 0.17) % 1;
-  return {
-    left: `${(6 + spread * 88).toFixed(1)}%`,
-    size: `${14 + (index % 3) * 3}px`,
-    duration: `${18 + ((index * 5) % 8)}s`,
-    delay: `-${((index * 6.1) % 24).toFixed(1)}s`,
-    sway: `${3.5 + (index % 3)}s`,
-    colors: GIFT_COLORS[index % GIFT_COLORS.length],
-  };
-});
+// Chaque cadeau tombe une seule fois puis reste posé dans le tapis de neige, en deux petits tas sur les
+// côtés, là où le contenu ne les cache pas. `offset` : décalage en pixels depuis le bord du tas, pour qu'un
+// paquet empilé reste centré sur celui du dessous quelle que soit la largeur. `on` : le paquet sur lequel il
+// se pose. Positions fixes : même pile à chaque ouverture.
+type PileGift = {
+  pile: "left" | "right";
+  offset: number;
+  size: number;
+  tilt: number;
+  spin: number;
+  delay: number;
+  on?: number;
+};
+const PILE: PileGift[] = [
+  { pile: "left", offset: 0, size: 20, tilt: -2, spin: -14, delay: 3 },
+  { pile: "left", offset: 26, size: 15, tilt: 3, spin: 18, delay: 10 },
+  { pile: "left", offset: 4, size: 13, tilt: 2, spin: 12, delay: 18, on: 0 },
+  { pile: "right", offset: 0, size: 14, tilt: -3, spin: -16, delay: 13 },
+  { pile: "right", offset: 18, size: 21, tilt: 1, spin: 15, delay: 6 },
+  { pile: "right", offset: 22, size: 14, tilt: -2, spin: -12, delay: 24, on: 4 },
+];
+// Le dessin fait 1,1 fois sa largeur en hauteur, et le dessus du couvercle est à 6/22 de cette hauteur :
+// un paquet empilé se pose donc à 0,8 fois la largeur de celui du dessous, nœud écrasé derrière lui.
+const GIFT_PILE = PILE.map((gift, index) => ({
+  ...gift,
+  left: gift.pile === "left" ? `calc(3% + ${gift.offset}px)` : `calc(88% + ${gift.offset}px)`,
+  bottom: gift.on === undefined ? "0px" : `${Math.round(PILE[gift.on].size * 0.8)}px`,
+  colors: GIFT_COLORS[index % GIFT_COLORS.length],
+}));
 
 /**
- * Flocons qui tombent derrière le contenu en se balançant, avec quelques petits cadeaux parmi eux ;
- * le parent doit être positionné et isolé (`isolate`).
+ * Flocons qui tombent derrière le contenu en se balançant, et un tapis de neige collé au bas de la zone
+ * visible, où s'empilent quelques cadeaux ; le parent doit être positionné et isolé (`isolate`).
  */
 export function Snowfall() {
   return (
-    <div className="sdk-snowfall pointer-events-none absolute inset-0 -z-10 overflow-hidden" aria-hidden="true">
+    // `overflow-clip` et non `overflow-hidden` : ce dernier piégerait le tapis, qui ne resterait plus en bas de l'écran.
+    <div
+      className="sdk-snowfall pointer-events-none absolute inset-0 -z-10 flex flex-col overflow-clip"
+      aria-hidden="true"
+    >
       {SNOWFLAKES.map((flake, index) => (
         <span
           key={index}
@@ -93,34 +114,43 @@ export function Snowfall() {
           }
         />
       ))}
-      {GIFTS.map((gift, index) => (
-        <span
-          key={`gift-${index}`}
-          className="sdk-gift"
-          style={
-            {
-              left: gift.left,
-              "--gift-size": gift.size,
-              "--gift-duration": gift.duration,
-              "--gift-delay": gift.delay,
-              "--gift-sway": gift.sway,
-            } as CSSProperties
-          }
-        >
-          <svg viewBox="0 0 20 22" className="sdk-gift-shape">
-            <path d="M10 6 C6.5 1 2.5 2 3.6 4.8 C4.4 6.6 7.6 6.6 10 6 Z" fill={gift.colors.ribbon} />
-            <path d="M10 6 C13.5 1 17.5 2 16.4 4.8 C15.6 6.6 12.4 6.6 10 6 Z" fill={gift.colors.ribbon} />
-            <rect x="2" y="9" width="16" height="12" rx="1.2" fill={gift.colors.box} />
-            <rect x="1" y="6" width="18" height="4" rx="1" fill={gift.colors.lid} />
-            <rect x="8.6" y="6" width="2.8" height="15" fill={gift.colors.ribbon} />
-            <circle cx="10" cy="6" r="1.5" fill={gift.colors.ribbon} />
-            <g fill="none" stroke="#000" strokeOpacity="0.12">
-              <rect x="2" y="9" width="16" height="12" rx="1.2" />
-              <rect x="1" y="6" width="18" height="4" rx="1" />
-            </g>
-          </svg>
-        </span>
-      ))}
+      <div className="sdk-snowbank">
+        <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="sdk-snowbank-back">
+          <path d="M0 30 V14 C8 8 16 12 24 10 C34 7 42 13 52 11 C62 9 70 6 80 10 C88 13 94 9 100 11 V30 Z" />
+        </svg>
+        {GIFT_PILE.map((gift, index) => (
+          <span
+            key={index}
+            className="sdk-gift"
+            style={
+              {
+                left: gift.left,
+                bottom: gift.bottom,
+                "--gift-size": `${gift.size}px`,
+                "--gift-tilt": `${gift.tilt}deg`,
+                "--gift-spin": `${gift.spin}deg`,
+                "--gift-delay": `${gift.delay}s`,
+              } as CSSProperties
+            }
+          >
+            <svg viewBox="0 0 20 22" className="sdk-gift-shape">
+              <path d="M10 6 C6.5 1 2.5 2 3.6 4.8 C4.4 6.6 7.6 6.6 10 6 Z" fill={gift.colors.ribbon} />
+              <path d="M10 6 C13.5 1 17.5 2 16.4 4.8 C15.6 6.6 12.4 6.6 10 6 Z" fill={gift.colors.ribbon} />
+              <rect x="2" y="9" width="16" height="12" rx="1.2" fill={gift.colors.box} />
+              <rect x="1" y="6" width="18" height="4" rx="1" fill={gift.colors.lid} />
+              <rect x="8.6" y="6" width="2.8" height="15" fill={gift.colors.ribbon} />
+              <circle cx="10" cy="6" r="1.5" fill={gift.colors.ribbon} />
+              <g fill="none" stroke="#000" strokeOpacity="0.12">
+                <rect x="2" y="9" width="16" height="12" rx="1.2" />
+                <rect x="1" y="6" width="18" height="4" rx="1" />
+              </g>
+            </svg>
+          </span>
+        ))}
+        <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="sdk-snowbank-front">
+          <path d="M0 30 V24 C10 21 20 25 32 23 C46 21 58 25 72 23 C84 21 92 24 100 22 V30 Z" />
+        </svg>
+      </div>
     </div>
   );
 }
