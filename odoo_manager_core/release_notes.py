@@ -13,6 +13,17 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.63.0",
+        "2026-12-08",
+        (
+            "Pour Noël, un petit tapis de neige se pose en bas de l’écran d’accueil.",
+            "Sur un petit écran ou un écran agrandi par Windows (125 %, 150 %…), la fenêtre tient dans l’écran "
+            "et l’affichage n’est plus grossi. Un zoom fait par erreur avec Ctrl et la molette est aussi effacé.",
+            "Quand une clé manque pour parler au service local, l’application l’explique au lieu de dire que "
+            "le service est arrêté.",
+        ),
+    ),
+    (
         "0.62.0",
         "2026-12-08",
         (
@@ -20,6 +31,10 @@ RELEASE_NOTES = (
             "sa version, puis enregistre pour l’installer tout de suite.",
             "La ligne « google » ajoutée par erreur par d’anciennes versions est retirée automatiquement : ce "
             "paquet n’a rien à voir avec les outils Google.",
+            "Pour Noël, les flocons tombent sur plusieurs plans et un tapis de neige se forme en bas de l’écran "
+            "d’accueil, sans ralentir l’application.",
+            "Quand la clé d’accès au service local manque, l’application l’explique au lieu de dire que le "
+            "service est arrêté.",
         ),
     ),
     (
