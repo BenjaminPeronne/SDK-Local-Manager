@@ -13,6 +13,16 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.62.0",
+        "2026-12-08",
+        (
+            "Dans les réglages d’un projet, tu vois et modifies ses paquets Python : ajoute un paquet ou change "
+            "sa version, puis enregistre pour l’installer tout de suite.",
+            "La ligne « google » ajoutée par erreur par d’anciennes versions est retirée automatiquement : ce "
+            "paquet n’a rien à voir avec les outils Google.",
+        ),
+    ),
+    (
         "0.61.2",
         "2026-12-08",
         (
