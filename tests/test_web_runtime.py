@@ -2277,6 +2277,19 @@ class ModuleFailureHintTests(unittest.TestCase):
 
         self.assertEqual("fsspec", web.missing_python_import(message))
 
+    def test_version_mismatch_names_the_package_and_keeps_the_constraint(self):
+        message = (
+            'odoo.exceptions.UserError: Impossible d\'installer le module "mcp_server" à cause d\'une dépendance '
+            "externe non trouvée : External dependency version mismatch: authlib>=1.6.12,<1.7.0 (installed: 1.9.11)"
+        )
+
+        self.assertEqual("authlib", web.missing_python_import(message))
+        self.assertEqual("authlib>=1.6.12,<1.7.0", web.python_version_requirement(message))
+        hint = web.external_dependency_failure_hint(message)
+        self.assertIn("authlib>=1.6.12,<1.7.0", hint)
+        self.assertIn("1.9.11", hint)
+        self.assertNotIn("« version »", hint)
+
     def test_installed_package_that_fails_to_load_is_read_from_the_traceback(self):
         message = (
             '  File "/home/_venv/lib/python3.8/site-packages/werkzeug/serving.py", line 306, in run_wsgi\n'

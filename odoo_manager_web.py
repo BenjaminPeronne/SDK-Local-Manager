@@ -67,6 +67,7 @@ from odoo_manager_core.command_output import (
     extract_odoo_page_error,
     missing_postgres_extension,
     missing_python_import,
+    python_version_requirement,
     python_package_for_import,
     report_expression_duplicate_module,
 )
@@ -6964,7 +6965,10 @@ def module_command_job(job, flag, project, db_name, modules, overwrite_translati
                     continue
             # Le message n'a que la dernière ligne ; la ligne d'import, utile pour « google », est dans le journal.
             import_name = missing_python_import(f"{message}\n{command_log}")
-            package = python_package_for_import(import_name) if import_name else ""
+            # Version refusée : la contrainte du manifeste, notée telle quelle, fait remplacer le paquet par pip.
+            package = python_version_requirement(message) or (
+                python_package_for_import(import_name) if import_name else ""
+            )
             extension = missing_postgres_extension(message)
 
             if package and f"pip:{package}" not in attempted_fixes and len(attempted_fixes) < MAX_AUTO_DEPENDENCY_FIXES:

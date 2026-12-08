@@ -404,10 +404,12 @@ done
 CONTAINER_PIP_REQUIREMENTS = "/tmp/odoo-manager-requirements_pip.txt"
 # Paquets PyPI qu'aucun module Odoo n'utilise, ajoutés par erreur par d'anciennes versions du gestionnaire :
 # « google » pour « No module named 'google' », « External » lu dans le message d'Odoo 18
-# « dépendance externe non trouvée : External dependency fsspec… ».
+# « dépendance externe non trouvée : External dependency fsspec… », « version » lu dans
+# « External dependency version mismatch: authlib… ».
 USELESS_PIP_PACKAGES = {
     "google": "le paquet « google » n'a rien à voir avec les outils Google",
     "external": "le paquet « External » a été ajouté par erreur, ce n'est pas une dépendance d'un module",
+    "version": "le paquet « version » a été ajouté par erreur, ce n'est pas une dépendance d'un module",
 }
 
 

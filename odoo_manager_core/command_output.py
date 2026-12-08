@@ -99,9 +99,17 @@ MISSING_CODE_ERROR_RE = re.compile(
 # le point d'échec : les deux formes portent le nom d'import, pas forcément le nom pip.
 MISSING_PYTHON_IMPORT_RE = re.compile(
     # Odoo 17+ : « dépendance externe non trouvée : External dependency fsspec>=2024.5.0 not installed ».
-    r"d[ée]pendance externe non trouv[ée]e\s*:\s*(?:External dependency\s+)?(?P<name1>[\w.\-]+)"
-    r"|external dependenc\w* (?:is |are )?not (?:met|found)\s*:\s*(?:External dependency\s+)?(?P<name2>[\w.\-]+)"
+    # Odoo 19 : « External dependency version mismatch: authlib>=1.6.12,<1.7.0 (installed: 1.9.11) ».
+    r"d[ée]pendance externe non trouv[ée]e\s*:\s*(?:External dependency\s+(?:version mismatch:\s*)?)?(?P<name1>[\w.\-]+)"
+    r"|external dependenc\w* (?:is |are )?not (?:met|found)\s*:\s*"
+    r"(?:External dependency\s+(?:version mismatch:\s*)?)?(?P<name2>[\w.\-]+)"
     r"|(?:ModuleNotFoundError|ImportError)\s*:\s*No module named ['\"]?(?P<name3>[\w.]+)",
+    re.IGNORECASE,
+)
+# Paquet présent mais dans une version que le manifeste du module refuse.
+PYTHON_VERSION_MISMATCH_RE = re.compile(
+    r"External dependency version mismatch:\s*(?P<requirement>[A-Za-z0-9][\w.\-]*[<>=!~][^\s(]+)"
+    r"(?:\s*\(installed:\s*(?P<installed>[^\s)]+)\))?",
     re.IGNORECASE,
 )
 # Paquet installé mais qui ne se charge pas : la dernière ligne du traceback avant l'ImportError
@@ -266,8 +274,22 @@ def python_package_for_import(import_name):
     return PIP_PACKAGE_ALIASES.get(import_name.lower(), import_name)
 
 
+def python_version_requirement(message):
+    """« authlib>=1.6.12,<1.7.0 » quand Odoo refuse la version installée d'un paquet ; "" sinon."""
+    match = PYTHON_VERSION_MISMATCH_RE.search(message)
+    return match.group("requirement") if match else ""
+
+
 def external_dependency_failure_hint(message):
     """Affiché quand l'installation automatique du paquet manquant a elle-même échoué."""
+    mismatch = PYTHON_VERSION_MISMATCH_RE.search(message)
+    if mismatch:
+        installed = f" ({mismatch.group('installed')})" if mismatch.group("installed") else ""
+        return (
+            f"Cause probable : le module demande « {mismatch.group('requirement')} », mais la version installée"
+            f"{installed} dans le conteneur Odoo de ce projet ne convient pas et n'a pas pu être remplacée "
+            "automatiquement. Mets cette ligne dans init/requirements_pip.txt à la racine du projet, puis relance."
+        )
     import_name = missing_python_import(message)
     if not import_name:
         return ""
