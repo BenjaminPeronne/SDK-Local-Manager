@@ -23,7 +23,12 @@ function apiTimeoutFor(path: string) {
   if (path === "/api/remote-backups") return SLOW_READ_TIMEOUT_MS;
   // Lecture des branches sur GitLab : jusqu'à 60 s côté serveur pour un dépôt lent à répondre, 45 s
   // pour le contrôle groupé des mises à jour.
-  if (path.endsWith("/repository/branches") || path.endsWith("/repository/updates")) return SLOW_READ_TIMEOUT_MS;
+  if (
+    path.endsWith("/repository/branches") ||
+    path.endsWith("/repository/updates") ||
+    path.endsWith("/ticket-branches")
+  )
+    return SLOW_READ_TIMEOUT_MS;
   return API_TIMEOUT_MS;
 }
 

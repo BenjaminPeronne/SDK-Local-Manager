@@ -13,6 +13,7 @@ dans WSL et pas d'exécutable Docker personnalisé. Toute erreur rend la main à
 import hashlib
 import json
 import os
+import re
 import socket
 import threading
 from pathlib import Path
@@ -210,6 +211,31 @@ class DockerEngineClient:
         if not version:
             raise EngineUnavailable("Version du moteur absente.")
         return str(version)
+
+    def containers(self):
+        """Conteneurs avec labels, montages et commande, comme `docker ps -a` en JSON."""
+        payload = self.get("/containers/json?all=1")
+        if not isinstance(payload, list):
+            raise EngineUnavailable("Liste de conteneurs illisible.")
+        return [
+            {
+                "name": str((item.get("Names") or [""])[0]).lstrip("/"),
+                "state": str(item.get("State") or "").strip() or "absent",
+                "labels": item.get("Labels") or {},
+                "mounts": [
+                    {
+                        "type": mount.get("Type"),
+                        # Docker Desktop (macOS) préfixe ici les dossiers du poste, pas dans `docker inspect`.
+                        "source": re.sub(r"^/host_mnt(?=/)", "", str(mount.get("Source") or "")),
+                        "destination": mount.get("Destination"),
+                    }
+                    for mount in item.get("Mounts") or []
+                ],
+                "command": str(item.get("Command") or ""),
+            }
+            for item in payload
+            if isinstance(item, dict)
+        ]
 
     def container_states(self):
         """État de chaque conteneur, comme `docker ps -a --format '{{.Names}}|{{.State}}'`."""

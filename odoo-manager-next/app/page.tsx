@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Boxes, Database, Loader2, Logs, Play, Settings } from "lucide-react";
+import { AlertTriangle, Boxes, Database, Loader2, Logs, Play, Settings, Ticket } from "lucide-react";
 import { useApiAvailability } from "@/hooks/use-api-availability";
 import { useAppUpdate } from "@/hooks/use-app-update";
 import { useUpdateInstaller } from "@/hooks/use-update-installer";
@@ -111,6 +111,7 @@ import { SshKeyDialog } from "@/components/onboarding/ssh-key-dialog";
 import { CreateProjectDialog } from "@/components/projects/create-project-dialog";
 import { DeleteProjectDialog } from "@/components/projects/delete-project-dialog";
 import { ProjectHeader } from "@/components/projects/project-header";
+import { TicketAnnexesTab } from "@/components/projects/ticket-annexes-tab";
 import { ProjectSettingsTab } from "@/components/projects/project-settings-tab";
 import type { SettingsSectionId } from "@/components/settings/settings-section";
 import { ReleaseNotesAfterUpdate } from "@/components/shell/release-notes";
@@ -1516,6 +1517,7 @@ export default function Home() {
     bases: selectedProjectReady,
     modules: selectedProjectReady && !awaitingFirstDatabase,
     // Projet arrêté : l'activité reste visible, elle explique souvent pourquoi il ne démarre pas.
+    tickets: (selectedProjectReady && !awaitingFirstDatabase) || Boolean(selectedProject?.ticket_annexes?.length),
     logs: !awaitingFirstDatabase || selectedProjectHasJobs,
     actions: true,
   };
@@ -1680,7 +1682,7 @@ export default function Home() {
         refinedInterface && "app-tabs-underline",
       )}
       style={{
-        gridTemplateColumns: ["bases", "modules", "logs", "actions"]
+        gridTemplateColumns: ["bases", "modules", "tickets", "logs", "actions"]
           .map((tab) => (projectTabVisible[tab] ? "minmax(max-content,1fr)" : "minmax(0,0fr)"))
           .join(" "),
       }}
@@ -1706,6 +1708,22 @@ export default function Home() {
       >
         <Boxes className="mr-1.5 h-4 w-4" />
         Modules
+      </TabsTrigger>
+      <TabsTrigger
+        value="tickets"
+        disabled={!projectTabVisible.tickets}
+        className={cn(
+          "transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none",
+          !projectTabVisible.tickets && "pointer-events-none -translate-x-1 opacity-0",
+        )}
+      >
+        <Ticket className="mr-1.5 h-4 w-4" />
+        Tickets
+        {selectedProject?.ticket_annexes?.length ? (
+          <span className="ml-1.5 rounded-full bg-primary/15 px-1.5 text-xs">
+            {selectedProject.ticket_annexes.length}
+          </span>
+        ) : null}
       </TabsTrigger>
       <TabsTrigger
         value="logs"
@@ -2115,6 +2133,15 @@ export default function Home() {
                       stickyHeader={stickyHeader}
                     />
                   )}
+
+                  <TicketAnnexesTab
+                    createJob={createJob}
+                    openUrl={openUrl}
+                    selectedProject={selectedProject}
+                    selectedProjectReady={selectedProjectReady}
+                    selectedDb={selectedDb}
+                    moduleRepositories={moduleRepositories}
+                  />
 
                   <ActivityTab
                     createJob={createJob}

@@ -125,6 +125,25 @@ class EngineClientTests(unittest.TestCase):
         client = self.client(lambda _endpoint, _request: response(body, chunked=True))
         self.assertEqual({"traefik": "running", "odoo-DEMO": "exited"}, client.container_states())
 
+    def test_lists_containers_with_labels_mounts_and_command(self):
+        body = (
+            b'[{"Names":["/odoo-demo-t1"],"State":"running","Labels":{"a":"b"},"Command":"sh -c x",'
+            b'"Mounts":[{"Type":"bind","Source":"/host_mnt/p","Destination":"/mnt/annexe"}]}]'
+        )
+        client = self.client(lambda _endpoint, _request: response(body))
+        self.assertEqual(
+            [
+                {
+                    "name": "odoo-demo-t1",
+                    "state": "running",
+                    "labels": {"a": "b"},
+                    "mounts": [{"type": "bind", "source": "/p", "destination": "/mnt/annexe"}],
+                    "command": "sh -c x",
+                }
+            ],
+            client.containers(),
+        )
+
     def test_a_stopped_engine_hands_back_to_the_cli(self):
         def refuse(_endpoint, _request):
             raise FileNotFoundError("le moteur Docker est arrêté")

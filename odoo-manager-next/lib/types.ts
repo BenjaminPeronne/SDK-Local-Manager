@@ -19,6 +19,23 @@ export type Project = {
   database_versions?: Record<string, string>;
   /** Échéance de chaque base connue ; `expires_at` nul pour une base vide créée ici, conservée. */
   database_retention?: Record<string, DatabaseRetention>;
+  /** Serveurs Odoo de tickets, à côté de dev, chacun sur sa branche. */
+  ticket_annexes?: TicketAnnex[];
+};
+
+export type TicketAnnex = {
+  container: string;
+  ref: string;
+  host: string;
+  url: string;
+  state: string;
+  database: string;
+  branch: string;
+  source: string;
+  /** Modules modifiés par la branche, relevés à la création. */
+  modules?: string[];
+  /** Lancée par le gestionnaire ; sinon lancée à la main (une skill, un terminal). */
+  managed: boolean;
 };
 
 export type DatabaseRetention = {

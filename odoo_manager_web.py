@@ -51,6 +51,7 @@ from odoo_manager_core import (
     performance,
     remote_backups,
     start_docker,
+    ticket_annexes,
 )
 from odoo_manager_core import jobs as job_control
 from odoo_manager_core.archives import (
@@ -167,6 +168,7 @@ from odoo_manager_core.project_creator import (
 )
 from odoo_manager_core.project_service import (
     CONTAINER_FOLDER_FORMAT,
+    ODOO_CLI_FUNCTION,
     ODOO_DATA_DIR,
     POSTGRES_DATA_DIR,
     NeutralizationRestartError,
@@ -268,6 +270,7 @@ API_ENDPOINTS = {
         "/api/projects/{project}/repository/inspect",
         "/api/projects/{project}/repository/branches",
         "/api/projects/{project}/repository/updates",
+        "/api/projects/{project}/ticket-branches",
         "/api/projects/{project}/repository/databases",
         "/api/projects/{project}/module-zip/inspect",
         "/api/projects/{project}/module-zip",
@@ -299,6 +302,7 @@ API_ACTIONS = (
     "restore_deleted_project",
     "scan_disk_usage",
     "create_test_user",
+    "create_ticket_annex",
     "drop_database",
     "drop_retention_database",
     "duplicate_database",
@@ -328,6 +332,7 @@ API_ACTIONS = (
     "start_mobile_access",
     "start_offline_test",
     "start_project",
+    "ticket_annex",
     "stop_iotbox",
     "stop_mailpit",
     "stop_mobile_access",
@@ -3274,6 +3279,7 @@ def overview(docker=None, databases_max_age=None, odoo_servers_max_age=None):
     databases_by_project = overview_databases_by_project(running_postgres, databases_max_age)
     running_odoo = [project for project in project_names if statuses.get(f"odoo-{project}") == "running"]
     odoo_servers = overview_odoo_servers(running_odoo, odoo_servers_max_age)
+    annexes = ticket_annexes_by_project(project_names, traefik_port) if docker_ok and project_names else {}
     projects = []
     service = project_service()
     for project in project_names:
@@ -3301,6 +3307,8 @@ def overview(docker=None, databases_max_age=None, odoo_servers_max_age=None):
                 "database_versions": {},
                 # Lu en mémoire, sans PostgreSQL : l'échéance reste affichée projet arrêté.
                 "database_retention": retention_summary(DATABASE_RETENTION.project_state(str(WORKSPACE), project)),
+                # Serveurs Odoo de tickets, à côté de dev : voir ticket_annexes.
+                "ticket_annexes": annexes.get(project, []),
             }
         )
     return {
@@ -6121,7 +6129,350 @@ def delete_module_file_entry(job, project, module_name):
 
 def stop_project_job(job, project):
     project = validate_project(project)
+    # Une annexe ne vit pas sans le PostgreSQL du projet : elle s'arrête avant lui.
+    running = [annex["container"] for annex in project_ticket_annexes(project) if annex["state"] == "running"]
+    if running:
+        job.add(f"Arrêt des annexes de ticket : {', '.join(running)}")
+        run_stream(job, docker_command(SETTINGS, "stop", *running))
     project_service().stop_project(project, log=job.add)
+
+
+def inspected_container(item):
+    """Conteneur lu par `docker inspect`, sous la forme de DockerEngineClient.containers()."""
+    config = item.get("Config") or {}
+    return {
+        "name": str(item.get("Name") or "").lstrip("/"),
+        "state": str((item.get("State") or {}).get("Status") or "absent"),
+        "labels": config.get("Labels") or {},
+        "mounts": [
+            {"type": mount.get("Type"), "source": mount.get("Source"), "destination": mount.get("Destination")}
+            for mount in item.get("Mounts") or []
+        ],
+        "command": shlex.join([str(item.get("Path") or ""), *map(str, item.get("Args") or [])]),
+        "image": str(config.get("Image") or ""),
+    }
+
+
+def inspect_containers(*names):
+    code, output = run_capture(docker_command(SETTINGS, "inspect", *names), timeout=15, stdout_only=True)
+    try:
+        items = json.loads(output) if code == 0 else []
+    except ValueError:
+        return []
+    return [inspected_container(item) for item in items if isinstance(item, dict)]
+
+
+def traefik_containers():
+    """Conteneurs routés par Traefik, avec labels et montages ; [] si Docker ne répond pas."""
+    client = active_engine_client(SETTINGS)
+    if client is not None:
+        try:
+            return client.containers()
+        except EngineUnavailable:
+            pass
+    code, output = run_capture(
+        docker_command(SETTINGS, "ps", "-aq", "--filter", "label=traefik.enable=true"), timeout=8, stdout_only=True
+    )
+    return inspect_containers(*output.split()) if code == 0 and output.split() else []
+
+
+def ticket_annexes_by_project(projects, traefik_port=None):
+    found = ticket_annexes.project_annexes(traefik_containers(), projects)
+    for annexes in found.values():
+        for annex in annexes:
+            if not annex["branch"] and annex["source"]:
+                try:
+                    annex["branch"] = (git_checkouts.read_checkout(Path(annex["source"])) or {}).get("branch", "")
+                except OSError:
+                    pass
+            annex["url"] = url_with_port(f"http://{annex['host']}/", traefik_port)
+    return found
+
+
+def project_ticket_annexes(project):
+    return ticket_annexes_by_project([project]).get(project, [])
+
+
+def project_ticket_annex(project, container):
+    for annex in project_ticket_annexes(project):
+        if annex["container"] == container:
+            return annex
+    raise ValueError("Annexe introuvable : actualise la page.")
+
+
+def ticket_annexes_root(project):
+    return project_odoo_root(project) / "annexes"
+
+
+def add_annex_worktree(job, creator, root, worktree, branch, base):
+    """Worktree de `branch` : reprise de la branche locale ou du serveur, sinon créée depuis `base`."""
+
+    def git(*arguments, timeout=60):
+        return checkout_git(creator, root, *arguments, timeout=timeout)
+
+    git_dir = git_checkouts.git_directory(root)
+    shallow = bool(git_dir) and (git_checkouts.common_directory(git_dir) / "shallow").exists()
+
+    def fetch(name, depth):
+        return git(
+            "fetch",
+            *(("--depth", "1") if depth else ()),
+            "--no-tags",
+            "origin",
+            f"+refs/heads/{name}:refs/remotes/origin/{name}",
+            timeout=300,
+        )
+
+    local = git("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}")[0] == 0
+    job.add(f"Recherche de la branche {branch} sur le serveur…")
+    remote = fetch(branch, shallow and not local)[0] == 0
+    path = creator.command_path(worktree)
+    if local:
+        arguments = ("worktree", "add", path, branch)
+        job.add(f"Branche locale {branch} reprise.")
+    elif remote:
+        # Clone d'une seule branche : la branche du ticket doit être ajoutée au suivi pour --track.
+        code, refspecs = git("config", "--get-all", "remote.origin.fetch")
+        if code or "refs/heads/*" not in refspecs:
+            git("remote", "set-branches", "--add", "origin", branch)
+        arguments = ("worktree", "add", "--track", "-b", branch, path, f"origin/{branch}")
+        job.add(f"Branche {branch} reprise du serveur.")
+    else:
+        if not base:
+            raise RuntimeError(f"{root.name} n'est sur aucune branche : impossible de savoir d'où partir.")
+        code, output = fetch(base, shallow)
+        if code:
+            raise repository_clone_error(output)
+        arguments = ("worktree", "add", "--no-track", "-b", branch, path, f"origin/{base}")
+        job.add(f"Nouvelle branche {branch} créée depuis {base}.")
+        if base == "dev":
+            job.add(
+                "Attention : dev porte des tâches non livrées ; une branche de ticket part normalement de la production."
+            )
+    worktree.parent.mkdir(parents=True, exist_ok=True)
+    code, output = git(*arguments, timeout=120)
+    if code:
+        raise RuntimeError(f"Git refuse de préparer le dossier du ticket : {output.strip()[-400:]}")
+
+
+def ticket_branch_repositories(project):
+    """Clones Git d'addons-store où la branche d'un ticket peut vivre (ni Odoo ni Enterprise)."""
+    storage = project_addons_storage_parent(project)
+    try:
+        children = sorted(storage.iterdir(), key=lambda item: item.name.lower())
+    except OSError:
+        return []
+    return [
+        child
+        for child in children
+        if child.name not in ENTERPRISE_REPOSITORY_NAMES and git_checkouts.git_directory(child) is not None
+    ]
+
+
+def repository_ticket_branches(creator, root, ref):
+    code, remote = repository_ls_remote(creator, {"kind": "git", "root": root}, "refs/heads/*", timeout=20)
+    _code, local = checkout_git(creator, root, "for-each-ref", "--format=%(refname:short)", "refs/heads")
+    return code == 0, ticket_annexes.ticket_branches(remote if code == 0 else "", local.split(), ref)
+
+
+def ticket_branches(project, ref):
+    """Branches du ticket `ref` dans tous les dépôts du projet, lues sur GitLab et sur le poste."""
+    project = validate_project(project)
+    ref = ticket_annexes.normalize_ref(ref)
+    creator = ProjectCreator(SETTINGS, WORKSPACE, project_service())
+    roots = ticket_branch_repositories(project)
+    matches, unreachable = [], []
+    with ThreadPoolExecutor(max_workers=REPOSITORY_UPDATE_WORKERS, thread_name_prefix="ticket-branches") as executor:
+        results = executor.map(lambda root: repository_ticket_branches(creator, root, ref), roots)
+        for root, (reached, found) in zip(roots, results, strict=True):
+            if not reached:
+                unreachable.append(root.name)
+            matches += [{"repository": str(safe_resolve(root)), "name": root.name, **item} for item in found]
+    return {"ref": ref, "matches": matches, "unreachable": unreachable}
+
+
+def ticket_branches_view(request):
+    return ticket_branches(request.param("project"), request.handler.read_json().get("ref", ""))
+
+
+def annex_changed_modules(job, creator, root, worktree, base):
+    """Modules que la branche du ticket modifie par rapport à `base`, comparés fichier par fichier.
+
+    Une comparaison des deux versions, pas de l'historique : les clones partiels n'en ont pas.
+    Les changements arrivés sur `base` depuis le départ de la branche comptent aussi.
+    """
+    if not base:
+        return []
+    git_dir = git_checkouts.git_directory(root)
+    shallow = bool(git_dir) and (git_checkouts.common_directory(git_dir) / "shallow").exists()
+    checkout_git(
+        creator,
+        root,
+        "fetch",
+        *(("--depth", "1") if shallow else ()),
+        "--no-tags",
+        "origin",
+        f"+refs/heads/{base}:refs/remotes/origin/{base}",
+        timeout=300,
+    )
+    code, output = checkout_git(creator, worktree, "diff", "--name-only", f"origin/{base}", "HEAD")
+    if code:
+        job.add(f"Modules modifiés introuvables (comparaison avec {base} impossible) : à mettre à jour à la main.")
+        return []
+    return ticket_annexes.changed_modules(
+        output.splitlines(), lambda name: (worktree / name / "__manifest__.py").is_file()
+    )
+
+
+def create_ticket_annex_job(job, project, ref, subject, repository, database, copy, master_pwd, branch=""):
+    project = validate_project(project)
+    ref = ticket_annexes.normalize_ref(ref)
+    if branch:
+        # Branche trouvée par la recherche : son nom est repris tel quel.
+        if not ticket_annexes.ref_matches(branch, ref):
+            raise ValueError(f"La branche {branch} ne correspond pas au ticket {ref}.")
+        branch = validate_git_ref(branch)
+    else:
+        branch = ticket_annexes.branch_name(ref, subject)
+    container = ticket_annexes.annex_container(project, ref)
+    if container_status(container) != "absent":
+        raise RuntimeError(f"L'annexe {ref} existe déjà dans {project}.")
+    target = switchable_repository(project, repository)
+    if target["kind"] != "git" or target["core"]:
+        raise ValueError("Choisis un dépôt de modules suivi par Git (ni Odoo ni Enterprise).")
+    service = project_service()
+    service.start_project(project, log=job.add)
+    if copy:
+        copy_name = f"{database}_{ref.lower()}"
+        if copy_name in set(list_databases_for(project)):
+            job.add(f"Base {copy_name} déjà présente : elle est reprise.")
+        else:
+            duplicate_database_job(job, project, database, copy_name, master_pwd)
+        database = copy_name
+    else:
+        project, database = existing_odoo_database(project, database)
+
+    creator = ProjectCreator(SETTINGS, WORKSPACE, service)
+    root = target["root"]
+    relative = Path("odoo") / "annexes" / ref.lower() / root.name
+    worktree = WORKSPACE / project / relative
+    if worktree.exists():
+        job.add(f"Dossier du ticket déjà présent, repris tel quel : {worktree}")
+    else:
+        add_annex_worktree(job, creator, root, worktree, branch, target["branch"])
+    modules = annex_changed_modules(job, creator, root, worktree, target["branch"])
+    if modules:
+        job.add(f"Modules modifiés par {branch} : {', '.join(modules)}.")
+    else:
+        job.add(f"Aucun module modifié par {branch} par rapport à {target['branch'] or '?'} pour l'instant.")
+
+    main = next(iter(inspect_containers(f"odoo-{project}")), None)
+    if not main:
+        raise RuntimeError("Conteneur Odoo du projet introuvable : démarre le projet puis relance.")
+    main["addons_path"] = service.odoo_addons_paths(project)
+    common = (
+        project,
+        ref,
+        branch,
+        database,
+        worktree,
+        f"./{relative.as_posix()}",
+        str(root),
+        main,
+        TRAEFIK_NETWORK,
+        ODOO_CLI_FUNCTION,
+        modules,
+    )
+    if modules:
+        # Avant le serveur : la base porte déjà le code du ticket quand la recette commence.
+        job.add(f"Mise à jour de {', '.join(modules)} sur {database}…")
+        update = ticket_annexes.annex_run_arguments(*common, update_only=True)
+        if run_stream(job, docker_command(SETTINGS, *update), cwd=WORKSPACE / project) != 0:
+            job.add(
+                "Attention : la mise à jour des modules a échoué (voir ci-dessus). L'annexe démarre quand même "
+                "pour que tu puisses regarder ; relance la mise à jour depuis l'onglet Tickets une fois corrigé."
+            )
+        else:
+            job.add(
+                "Un module nouveau sur cette branche et jamais installé dans la base s'installe depuis "
+                "les Applications d'Odoo."
+            )
+    arguments = ticket_annexes.annex_run_arguments(*common)
+    job.add(f"Démarrage de l'annexe {container}…")
+    if run_stream(job, docker_command(SETTINGS, *arguments), cwd=WORKSPACE / project) != 0:
+        raise RuntimeError("Docker n'a pas pu démarrer l'annexe.")
+    invalidate_traefik_detection()
+    url = url_with_port(f"http://{ticket_annexes.annex_host(project, ref)}/", detected_traefik()["http_port"])
+    job.add(f"Annexe prête dans quelques secondes : {url} (branche {branch}, base {database}).")
+    job.result = {
+        "kind": "ticket_annex",
+        "container": container,
+        "url": url,
+        "branch": branch,
+        "database": database,
+        "modules": modules,
+    }
+
+
+def remove_annex_worktree(job, project, annex):
+    worktree, repository = Path(annex["source"]), annex["repository"]
+    if not repository or not worktree.resolve().is_relative_to(ticket_annexes_root(project).resolve()):
+        return
+    creator = ProjectCreator(SETTINGS, WORKSPACE, project_service())
+    # Sans --force : Git refuse s'il reste des fichiers modifiés, qui restent alors sur le disque.
+    code, output = checkout_git(creator, Path(repository), "worktree", "remove", creator.command_path(worktree))
+    if code:
+        job.add(f"Dossier du ticket gardé ({worktree}) : {output.strip()[-300:]}")
+        return
+    job.add(f"Dossier du ticket retiré. La branche {annex['branch']} reste dans le dépôt {Path(repository).name}.")
+    try:
+        worktree.parent.rmdir()
+    except OSError:
+        pass
+
+
+def ticket_annex_job(job, project, container, operation, modules=""):
+    project = validate_project(project)
+    annex = project_ticket_annex(project, container)
+    service = project_service()
+    if operation == "start":
+        service.start_project(project, log=job.add)
+        code = run_stream(job, docker_command(SETTINGS, "start", container))
+    elif operation == "stop":
+        code = run_stream(job, docker_command(SETTINGS, "stop", container))
+    elif operation == "update":
+        if not annex["managed"]:
+            raise ValueError("Annexe lancée hors du gestionnaire : ses modules se mettent à jour à la main.")
+        if annex["state"] != "running":
+            raise RuntimeError("Démarre l'annexe avant de mettre ses modules à jour.")
+        arguments = [
+            *ticket_annexes.annex_odoo_arguments(service.odoo_addons_paths(project), annex["database"]),
+            "-u",
+            modules,
+            "--stop-after-init",
+            "--no-http",
+        ]
+        job.add(f"Mise à jour de {modules} sur {annex['database']}…")
+        code = run_stream(
+            job,
+            docker_command(
+                SETTINGS, "exec", container, "sh", "-c", ODOO_CLI_FUNCTION + "odoo_cli " + shlex.join(arguments)
+            ),
+        )
+        if code == 0:
+            # Le serveur en marche garde l'ancien état des modules jusqu'à son redémarrage.
+            code = run_stream(job, docker_command(SETTINGS, "restart", container))
+    elif operation == "delete":
+        code = run_stream(job, docker_command(SETTINGS, "rm", "-f", container))
+        if code == 0 and annex["managed"]:
+            remove_annex_worktree(job, project, annex)
+        if code == 0 and annex["database"]:
+            job.add(f"La base {annex['database']} est gardée ; elle se supprime depuis l'onglet Bases.")
+    else:
+        raise ValueError("Opération inconnue.")
+    invalidate_traefik_detection()
+    if code:
+        raise RuntimeError(f"Docker a refusé l'opération sur {container}.")
 
 
 AUTO_STOP_CHECK_SECONDS = 10 * 60
@@ -9921,6 +10272,44 @@ def container_command_action(payload):
     return Job(f"Commande Odoo · {project}", container_command_job, (project, command), project=project)
 
 
+MODULE_LIST_RE = re.compile(r"^[a-z0-9_]+(,[a-z0-9_]+)*$")
+
+
+def create_ticket_annex_action(payload):
+    project = payload_project(payload)
+    ref = ticket_annexes.normalize_ref(payload.get("ref"))
+    copy = bool(payload.get("copy"))
+    arguments = (
+        project,
+        ref,
+        str(payload.get("subject") or ""),
+        str(payload.get("repository") or ""),
+        validate_odoo_db(payload.get("db", "")),
+        copy,
+        str(payload.get("master_pwd") or "") if copy else "",
+        str(payload.get("branch") or "").strip(),
+    )
+    return Job(f"Annexe {ref} · {project}", create_ticket_annex_job, arguments, project=project)
+
+
+def ticket_annex_action(payload):
+    project = payload_project(payload)
+    container = str(payload.get("container") or "")
+    operation = str(payload.get("operation") or "")
+    modules = str(payload.get("modules") or "").replace(" ", "")
+    if operation not in {"start", "stop", "update", "delete"}:
+        raise ValueError("Opération inconnue.")
+    if operation == "update" and not MODULE_LIST_RE.match(modules):
+        raise ValueError("Modules à mettre à jour : noms techniques séparés par des virgules.")
+    titles = {"start": "Démarrer", "stop": "Arrêter", "update": "Mettre à jour", "delete": "Supprimer"}
+    return Job(
+        f"{titles[operation]} l'annexe {container}",
+        ticket_annex_job,
+        (project, container, operation, modules),
+        project=project,
+    )
+
+
 def link_modules_action(payload):
     project = payload_project(payload)
     source = payload.get("source", "")
@@ -9936,6 +10325,8 @@ JOB_ACTIONS = {
     "restore_module_source": restore_module_source_action,
     "switch_repository_branch": switch_repository_branch_action,
     "start_project": project_job("Démarrer {project}", start_project_job),
+    "create_ticket_annex": create_ticket_annex_action,
+    "ticket_annex": ticket_annex_action,
     "stop_project": project_job("Arrêter {project}", stop_project_job),
     "set_offline": lambda payload: Job(
         f"Passer {payload_project(payload)} hors ligne",
@@ -10120,6 +10511,7 @@ ROUTER = Router(
         api_route("POST", "/api/projects/{project}/database-retention", extend_database_retention_view),
         api_route("POST", "/api/projects/{project}/repository/inspect", inspect_repository_view),
         api_route("POST", "/api/projects/{project}/repository/branches", repository_branches_view),
+        api_route("POST", "/api/projects/{project}/ticket-branches", ticket_branches_view),
         api_route("POST", "/api/projects/{project}/repository/updates", repository_updates_view),
         api_route("POST", "/api/projects/{project}/repository/databases", repository_databases_view),
         api_route("POST", "/api/projects/{project}/module-zip/inspect", inspect_module_zip_view),
