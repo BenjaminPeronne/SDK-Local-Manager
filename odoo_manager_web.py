@@ -8815,6 +8815,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Connection", "close")
+            # Sans cet en-tête, le navigateur cache le refus : l'interface croirait le service arrêté
+            # au lieu d'expliquer qu'il manque la clé. Une origine étrangère n'en reçoit toujours pas.
+            add_cors_headers(self)
             self.end_headers()
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):

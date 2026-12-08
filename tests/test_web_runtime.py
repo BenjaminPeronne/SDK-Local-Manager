@@ -249,6 +249,17 @@ class LocalApiRequestGuardTests(unittest.TestCase):
             self.assertEqual(204, self.get_status("/api/jobs", {"Origin": "app://sdk"}, method="OPTIONS"))
             self.assertEqual(403, self.get_status("/api/jobs", {"Origin": "https://evil.example"}, method="OPTIONS"))
 
+    def test_a_missing_token_refusal_stays_readable_by_the_interface_only(self):
+        def allowed_origin(origin):
+            connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+            connection.request("GET", "/api/bootstrap", headers={"Host": f"127.0.0.1:{self.port}", "Origin": origin})
+            response = connection.getresponse()
+            connection.close()
+            return response.status, response.getheader("Access-Control-Allow-Origin")
+
+        self.assertEqual((401, "http://localhost:3000"), allowed_origin("http://localhost:3000"))
+        self.assertEqual((403, None), allowed_origin("https://evil.example"))
+
     def test_hostname_parsing_accepts_only_loopback_names(self):
         self.assertEqual("127.0.0.1", web.request_hostname("127.0.0.1:18765"))
         self.assertEqual("::1", web.request_hostname("[::1]:18765"))

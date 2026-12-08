@@ -480,40 +480,87 @@ textarea {
 .sdk-snowfall,
 .sdk-easter-eggs,
 .sdk-bats {
-  transition: opacity 1.2s ease;
+  transition:
+    opacity 1.2s ease,
+    visibility 0s;
 }
+/* Une fois estompées, elles sont aussi masquées : la carte graphique libère leurs calques. */
 .sdk-shell[data-season-resting] :is(.sdk-snowfall, .sdk-easter-eggs, .sdk-bats) {
   opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 1.2s ease,
+    visibility 0s 1.2s;
 }
 .sdk-shell[data-season-resting] :is(.sdk-snowfall, .sdk-easter-eggs, .sdk-bats) * {
   animation-play-state: paused;
 }
 
-.sdk-snowfall {
-  mask-image: linear-gradient(to bottom, #000 55%, transparent);
-}
 /* Comme les œufs : chaque flocon descend une colonne de toute la hauteur, en pourcentage de sa propre
-   hauteur, un déplacement que la carte graphique sait animer seule. Le flocon est dessiné en haut. */
+   hauteur, un déplacement que la carte graphique sait animer seule. Le flocon est dessiné en haut. Il
+   s'efface sur le dernier tiers de sa chute par sa propre opacité : un masque sur tout le conteneur
+   serait recalculé à chaque image, sur toute la surface. */
 .sdk-snowflake {
   position: absolute;
   inset-block: 0;
   width: var(--flake-size);
   animation: sdk-snowflake-fall var(--flake-duration) linear var(--flake-delay) infinite;
 }
+/* Bord adouci par un dégradé, dessiné une seule fois, plutôt qu'un flou recalculé à chaque image. */
 .sdk-snowflake::before {
   content: "";
   display: block;
   height: var(--flake-size);
   margin-top: -12px;
   border-radius: 9999px;
-  background: hsl(208 45% 72% / 0.7);
+  background: radial-gradient(circle, hsl(208 45% 72%) 35%, hsl(208 45% 72% / 0) 70%);
+  opacity: var(--flake-opacity);
+  transform: scale(1.6);
+  animation: sdk-snowflake-sway var(--flake-sway) ease-in-out var(--flake-delay) infinite alternate;
 }
 .dark .sdk-snowflake::before {
-  background: hsl(0 0% 100% / 0.65);
+  background: radial-gradient(circle, hsl(0 0% 100% / 0.9) 35%, hsl(0 0% 100% / 0) 70%);
 }
 @keyframes sdk-snowflake-fall {
+  66% {
+    opacity: 1;
+  }
   to {
+    opacity: 0;
     transform: translate3d(var(--flake-drift), calc(100% + 24px), 0);
+  }
+}
+@keyframes sdk-snowflake-sway {
+  from {
+    transform: translateX(-5px) scale(1.6);
+  }
+  to {
+    transform: translateX(5px) scale(1.6);
+  }
+}
+
+/* Les cadeaux tombent comme les œufs de Pâques, en se balançant, et s'effacent comme les flocons. */
+.sdk-gift {
+  position: absolute;
+  inset-block: 0;
+  width: var(--gift-size);
+  animation: sdk-gift-fall var(--gift-duration) linear var(--gift-delay) infinite;
+}
+.sdk-gift-shape {
+  display: block;
+  width: 100%;
+  margin-top: calc(-1.4 * var(--gift-size));
+  opacity: 0.8;
+  transform-origin: 50% 0;
+  animation: sdk-egg-sway var(--gift-sway) ease-in-out var(--gift-delay) infinite alternate;
+}
+@keyframes sdk-gift-fall {
+  66% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, calc(100% + 48px), 0);
   }
 }
 
