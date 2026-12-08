@@ -13,6 +13,17 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.66.1",
+        "2026-12-08",
+        (
+            "Quand l’installation d’un paquet Python remplace un paquet dont Odoo a besoin et l’empêche de "
+            "démarrer, le gestionnaire remet seul la version prévue par Odoo, la note dans le projet et relance "
+            "Odoo.",
+            "Une page de connexion introuvable au démarrage est reconnue comme une panne d’Odoo, avec son "
+            "journal, au lieu d’être imputée à Traefik.",
+        ),
+    ),
+    (
         "0.66.0",
         "2026-12-08",
         (
