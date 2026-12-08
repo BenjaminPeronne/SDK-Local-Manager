@@ -270,6 +270,21 @@ export function ActivityTab({
   const showErrorsOnly = errorsOnly && errorJobs.length > 0;
   const displayedJobs = showErrorsOnly ? errorJobs : projectJobs;
   const restoreResult = finishedJobSummary?.result?.kind === "database_restore" ? finishedJobSummary.result : null;
+  const installWithout = finishedJobSummary?.result?.kind === "install_without" ? finishedJobSummary.result : null;
+  const [relaunchingInstall, setRelaunchingInstall] = useState(false);
+  async function installWithoutSkipped() {
+    if (!installWithout?.modules?.length || !selectedProject) return;
+    setRelaunchingInstall(true);
+    try {
+      await createJob("install_module", {
+        project: selectedProject.name,
+        db: installWithout.database,
+        modules: installWithout.modules.join(","),
+      });
+    } finally {
+      setRelaunchingInstall(false);
+    }
+  }
   const completedRestore = restoreResult !== null && finishedJobSummary?.status === "done";
   const timings = useMemo(
     () => (completedRestore ? restoreTimings(outputContent) : []),
@@ -555,6 +570,17 @@ export function ActivityTab({
                           </>
                         )}
                       </p>
+                      {installWithout?.modules?.length ? (
+                        <Button
+                          className="mt-3"
+                          size="sm"
+                          disabled={relaunchingInstall}
+                          onClick={() => void installWithoutSkipped()}
+                        >
+                          Installer les {installWithout.modules.length} autres modules sans{" "}
+                          {installWithout.skipped?.join(", ")}
+                        </Button>
+                      ) : null}
                       {restoreResult && (
                         <div className="mt-2 space-y-1 text-sm">
                           <p>

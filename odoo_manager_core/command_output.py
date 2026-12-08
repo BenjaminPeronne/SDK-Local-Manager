@@ -98,8 +98,9 @@ MISSING_CODE_ERROR_RE = re.compile(
 # déclaré nulle part et casse au premier import réel, en français ou en anglais selon
 # le point d'échec : les deux formes portent le nom d'import, pas forcément le nom pip.
 MISSING_PYTHON_IMPORT_RE = re.compile(
-    r"d[ée]pendance externe non trouv[ée]e\s*:\s*(?P<name1>[\w.\-]+)"
-    r"|external dependenc\w* (?:is |are )?not (?:met|found)\s*:\s*(?P<name2>[\w.\-]+)"
+    # Odoo 17+ : « dépendance externe non trouvée : External dependency fsspec>=2024.5.0 not installed ».
+    r"d[ée]pendance externe non trouv[ée]e\s*:\s*(?:External dependency\s+)?(?P<name1>[\w.\-]+)"
+    r"|external dependenc\w* (?:is |are )?not (?:met|found)\s*:\s*(?:External dependency\s+)?(?P<name2>[\w.\-]+)"
     r"|(?:ModuleNotFoundError|ImportError)\s*:\s*No module named ['\"]?(?P<name3>[\w.]+)",
     re.IGNORECASE,
 )

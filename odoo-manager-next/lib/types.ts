@@ -342,6 +342,8 @@ export type Job = {
     neutralization?: "disabled" | "partial" | "verified" | "failed" | "unknown";
     restart?: "failed";
     modules?: string[];
+    // kind « install_without » : modules retirés de l'installation relançable.
+    skipped?: string[];
   };
 };
 

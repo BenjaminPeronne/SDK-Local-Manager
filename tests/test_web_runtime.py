@@ -2268,6 +2268,15 @@ class ModuleFailureHintTests(unittest.TestCase):
 
         self.assertEqual("svglib", web.missing_python_import(message))
 
+    def test_odoo_18_external_dependency_names_the_package_not_the_word_external(self):
+        message = (
+            'odoo.exceptions.UserError: Impossible d\'installer le module "fs_storage" à cause d\'une dépendance '
+            "externe non trouvée : External dependency fsspec>=2024.5.0 not installed: No package metadata was "
+            "found for fsspec"
+        )
+
+        self.assertEqual("fsspec", web.missing_python_import(message))
+
     def test_installed_package_that_fails_to_load_is_read_from_the_traceback(self):
         message = (
             '  File "/home/_venv/lib/python3.8/site-packages/werkzeug/serving.py", line 306, in run_wsgi\n'

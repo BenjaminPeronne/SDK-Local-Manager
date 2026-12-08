@@ -410,6 +410,20 @@ class InstallMissingDependencyTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "theme_techfuture a besoin de theme_common.*Décoche theme_techfuture"):
             self.check(graph)
 
+    def test_offers_the_other_modules_for_a_new_install(self):
+        graph = {"theme_techfuture": graph_entry(["theme_common"]), "fs_storage": graph_entry(["base"])}
+        job = mock.Mock(result={})
+        with (
+            mock.patch.object(web, "project_module_graph", return_value=graph),
+            mock.patch.object(web, "installed_modules", return_value={"base": {"state": "installed"}}),
+            self.assertRaises(RuntimeError),
+        ):
+            web.refuse_install_with_missing_dependencies("ades", "db", ["theme_techfuture", "fs_storage"], job)
+        self.assertEqual(
+            {"kind": "install_without", "database": "db", "modules": ["fs_storage"], "skipped": ["theme_techfuture"]},
+            job.result,
+        )
+
     def test_lets_odoo_decide_when_everything_is_present_or_unreadable(self):
         self.check({"theme_techfuture": graph_entry(["theme_common"]), "theme_common": graph_entry(), "fs_storage": graph_entry()})
         self.check({})

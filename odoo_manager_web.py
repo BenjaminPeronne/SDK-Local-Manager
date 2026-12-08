@@ -6867,8 +6867,11 @@ def install_socle_job(job, project, db_name, presets):
     module_command_job(job, "--install-module", project, db_name, ",".join(pending))
 
 
-def refuse_install_with_missing_dependencies(project, db_name, module_names):
-    """Refuse avant d'arrêter Odoo : un seul module sans sa dépendance fait échouer toute l'installation."""
+def refuse_install_with_missing_dependencies(project, db_name, module_names, job=None):
+    """Refuse avant d'arrêter Odoo : un seul module sans sa dépendance fait échouer toute l'installation.
+
+    Le résultat de l'action garde les autres modules : l'interface propose de les installer sans les modules bloqués.
+    """
     try:
         graph = project_module_graph(project)
     except (OSError, RuntimeError):
@@ -6887,6 +6890,9 @@ def refuse_install_with_missing_dependencies(project, db_name, module_names):
     ]
     blocked = sorted({item["required_by"] or item["name"] for item in blocking} & set(module_names))
     advice = f"Décoche {', '.join(blocked)} ou ajoute d'abord le module manquant au projet." if blocked else ""
+    remaining = [name for name in module_names if name not in blocked]
+    if job is not None and blocked and remaining:
+        job.result = {"kind": "install_without", "database": db_name, "modules": remaining, "skipped": blocked}
     raise RuntimeError("Installation non lancée : " + " ".join(lines) + (f" {advice}" if advice else ""))
 
 
@@ -6896,6 +6902,8 @@ def module_command_job(job, flag, project, db_name, modules, overwrite_translati
     module_names = [name.strip() for name in validate_modules(modules).split(",") if name.strip()]
     if not module_names:
         raise RuntimeError("Aucun module fourni.")
+    if len(module_names) > 3:
+        job.add("Modules demandés : " + ", ".join(module_names))
 
     if flag in ("--install-module", "--update-module"):
         normalize_module_layout_for_action(job, project, module_names)
@@ -6911,7 +6919,7 @@ def module_command_job(job, flag, project, db_name, modules, overwrite_translati
     if flag not in ("--install-module", "--update-module"):
         raise ValueError("Action module Odoo inconnue.")
     if flag == "--install-module":
-        refuse_install_with_missing_dependencies(project, db_name, module_names)
+        refuse_install_with_missing_dependencies(project, db_name, module_names, job)
 
     attempted_fixes = set()
     adopted_files = set()
@@ -9561,8 +9569,11 @@ def module_command_action(flag, label):
         project = payload_project(payload)
         db_name = payload_database(payload)
         modules = validate_modules(payload.get("modules", ""))
+        names = [name for name in modules.split(",") if name.strip()]
+        # Au-delà de trois modules, le titre ne garde que le nombre : la liste complète est dans le journal.
+        subject = modules.replace(",", ", ") if len(names) <= 3 else f"{len(names)} modules"
         return Job(
-            f"{label} {modules} sur {db_name}", module_command_job, (flag, project, db_name, modules), project=project
+            f"{label} {subject} sur {db_name}", module_command_job, (flag, project, db_name, modules), project=project
         )
 
     return build
