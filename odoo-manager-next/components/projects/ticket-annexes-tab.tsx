@@ -65,7 +65,7 @@ function AnnexRow({
         description={
           <>
             <span className="flex flex-wrap items-center gap-2">
-              <Badge variant={running ? "default" : "secondary"}>{running ? "En marche" : "Arrêtée"}</Badge>
+              <Badge variant={running ? "default" : "secondary"}>{running ? "En marche" : "Arrêté"}</Badge>
               {annex.branch && (
                 <span className="inline-flex items-center gap-1 font-mono text-xs">
                   <GitBranch className="h-3.5 w-3.5" />
@@ -73,7 +73,7 @@ function AnnexRow({
                 </span>
               )}
               {annex.database && <span className="text-xs">Base : {annex.database}</span>}
-              {!annex.managed && <Badge variant="outline">Lancée hors du gestionnaire</Badge>}
+              {!annex.managed && <Badge variant="outline">Lancé hors du gestionnaire</Badge>}
             </span>
             <span className="mt-1 block font-mono text-xs">{annex.host}</span>
           </>
@@ -214,14 +214,14 @@ function NewAnnexForm({
           </span>
         </label>
         <div className="grid gap-1.5 text-sm font-medium">
-          Branche du ticket
+          Branche du travail
           {!refOk ? (
             <span className="text-xs font-normal text-muted-foreground">Saisis la référence pour la chercher.</span>
           ) : !searched ? (
             <span className="text-xs font-normal text-muted-foreground">Recherche dans les dépôts du projet…</span>
           ) : matches.length ? (
             <Select value={found ? matchKey(found) : NEW_BRANCH} onValueChange={setPickedBranch}>
-              <SelectTrigger aria-label="Branche du ticket">
+              <SelectTrigger aria-label="Branche du travail">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -309,7 +309,7 @@ function NewAnnexForm({
           <span className="block font-medium">Travailler sur une copie de la base</span>
           <span className="mt-0.5 block text-xs text-muted-foreground">
             Recommandé : la copie ({database ? `${database}_${ref.trim().toLowerCase() || "…"}` : "…"}) est neutralisée,
-            et les essais du ticket ne touchent pas la base de dev.
+            et les essais ne touchent pas la base de dev.
           </span>
         </span>
       </label>
@@ -383,20 +383,20 @@ export function TicketAnnexesTab({
     <TabsContent value="tickets">
       <div className="space-y-4">
         <RefinedSectionHeader
-          title="Tickets en cours"
+          title="Travaux en cours"
           count={annexes.length}
-          description={`Un serveur Odoo par ticket, sur sa propre branche, à côté de dev.${selectedProject?.name ?? "projet"}, qui garde la sienne.`}
+          description={`Un serveur Odoo par ticket ou tâche, sur sa propre branche, à côté de dev.${selectedProject?.name ?? "projet"}, qui garde la sienne.`}
           actions={
             <Button disabled={!selectedProjectReady} onClick={() => setDialogOpen(true)}>
               <Plus className="h-4 w-4" />
-              Travailler sur un ticket
+              Travailler sur un ticket ou une tâche
             </Button>
           }
         />
         {selectedProject && annexes.length === 0 && (
           <p className="text-sm text-muted-foreground">
-            Aucun ticket en cours. Chaque ticket préparé ici a sa propre adresse pour la recette, tant que son serveur
-            tourne.
+            Aucun travail en cours. Chaque ticket ou tâche préparé ici a sa propre adresse pour la recette, tant que son
+            serveur tourne.
           </p>
         )}
         {selectedProject &&
@@ -414,7 +414,7 @@ export function TicketAnnexesTab({
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Préparer l&apos;espace d&apos;un ticket</DialogTitle>
+            <DialogTitle>Préparer l&apos;espace d&apos;un ticket ou d&apos;une tâche</DialogTitle>
             <DialogDescription>
               Le ticket ou la tâche doit déjà exister dans Odoo : seul son numéro est utilisé, rien n&apos;y est créé.
               Sa branche est préparée dans un dossier à part, avec un serveur Odoo pour la recette ; le serveur dev ne

@@ -6132,7 +6132,7 @@ def stop_project_job(job, project):
     # Une annexe ne vit pas sans le PostgreSQL du projet : elle s'arrête avant lui.
     running = [annex["container"] for annex in project_ticket_annexes(project) if annex["state"] == "running"]
     if running:
-        job.add(f"Arrêt des annexes de ticket : {', '.join(running)}")
+        job.add(f"Arrêt des travaux en cours : {', '.join(running)}")
         run_stream(job, docker_command(SETTINGS, "stop", *running))
     project_service().stop_project(project, log=job.add)
 
@@ -6197,7 +6197,7 @@ def project_ticket_annex(project, container):
     for annex in project_ticket_annexes(project):
         if annex["container"] == container:
             return annex
-    raise ValueError("Annexe introuvable : actualise la page.")
+    raise ValueError("Travail introuvable : actualise la page.")
 
 
 def ticket_annexes_root(project):
@@ -6247,12 +6247,12 @@ def add_annex_worktree(job, creator, root, worktree, branch, base):
         job.add(f"Nouvelle branche {branch} créée depuis {base}.")
         if base == "dev":
             job.add(
-                "Attention : dev porte des tâches non livrées ; une branche de ticket part normalement de la production."
+                "Attention : dev porte des tâches non livrées ; une branche de ticket ou de tâche part normalement de la production."
             )
     worktree.parent.mkdir(parents=True, exist_ok=True)
     code, output = git(*arguments, timeout=120)
     if code:
-        raise RuntimeError(f"Git refuse de préparer le dossier du ticket : {output.strip()[-400:]}")
+        raise RuntimeError(f"Git refuse de préparer le dossier du travail : {output.strip()[-400:]}")
 
 
 def ticket_branch_repositories(project):
@@ -6330,13 +6330,13 @@ def create_ticket_annex_job(job, project, ref, subject, repository, database, co
     if branch:
         # Branche trouvée par la recherche : son nom est repris tel quel.
         if not ticket_annexes.ref_matches(branch, ref):
-            raise ValueError(f"La branche {branch} ne correspond pas au ticket {ref}.")
+            raise ValueError(f"La branche {branch} ne correspond pas à {ref}.")
         branch = validate_git_ref(branch)
     else:
         branch = ticket_annexes.branch_name(ref, subject)
     container = ticket_annexes.annex_container(project, ref)
     if container_status(container) != "absent":
-        raise RuntimeError(f"L'annexe {ref} existe déjà dans {project}.")
+        raise RuntimeError(f"Le travail {ref} existe déjà dans {project}.")
     target = switchable_repository(project, repository)
     if target["kind"] != "git" or target["core"]:
         raise ValueError("Choisis un dépôt de modules suivi par Git (ni Odoo ni Enterprise).")
@@ -6357,7 +6357,7 @@ def create_ticket_annex_job(job, project, ref, subject, repository, database, co
     relative = Path("odoo") / "annexes" / ref.lower() / root.name
     worktree = WORKSPACE / project / relative
     if worktree.exists():
-        job.add(f"Dossier du ticket déjà présent, repris tel quel : {worktree}")
+        job.add(f"Dossier du travail déjà présent, repris tel quel : {worktree}")
     else:
         add_annex_worktree(job, creator, root, worktree, branch, target["branch"])
     modules = annex_changed_modules(job, creator, root, worktree, target["branch"])
@@ -6389,8 +6389,8 @@ def create_ticket_annex_job(job, project, ref, subject, repository, database, co
         update = ticket_annexes.annex_run_arguments(*common, update_only=True)
         if run_stream(job, docker_command(SETTINGS, *update), cwd=WORKSPACE / project) != 0:
             job.add(
-                "Attention : la mise à jour des modules a échoué (voir ci-dessus). L'annexe démarre quand même "
-                "pour que tu puisses regarder ; relance la mise à jour depuis l'onglet Tickets une fois corrigé."
+                "Attention : la mise à jour des modules a échoué (voir ci-dessus). Le serveur démarre quand même "
+                "pour que tu puisses regarder ; relance la mise à jour depuis l'onglet Travaux une fois corrigé."
             )
         else:
             job.add(
@@ -6398,12 +6398,12 @@ def create_ticket_annex_job(job, project, ref, subject, repository, database, co
                 "les Applications d'Odoo."
             )
     arguments = ticket_annexes.annex_run_arguments(*common)
-    job.add(f"Démarrage de l'annexe {container}…")
+    job.add(f"Démarrage du serveur de {ref}…")
     if run_stream(job, docker_command(SETTINGS, *arguments), cwd=WORKSPACE / project) != 0:
-        raise RuntimeError("Docker n'a pas pu démarrer l'annexe.")
+        raise RuntimeError("Docker n'a pas pu démarrer le serveur du travail.")
     invalidate_traefik_detection()
     url = url_with_port(f"http://{ticket_annexes.annex_host(project, ref)}/", detected_traefik()["http_port"])
-    job.add(f"Annexe prête dans quelques secondes : {url} (branche {branch}, base {database}).")
+    job.add(f"Serveur prêt dans quelques secondes : {url} (branche {branch}, base {database}).")
     job.result = {
         "kind": "ticket_annex",
         "container": container,
@@ -6422,9 +6422,9 @@ def remove_annex_worktree(job, project, annex):
     # Sans --force : Git refuse s'il reste des fichiers modifiés, qui restent alors sur le disque.
     code, output = checkout_git(creator, Path(repository), "worktree", "remove", creator.command_path(worktree))
     if code:
-        job.add(f"Dossier du ticket gardé ({worktree}) : {output.strip()[-300:]}")
+        job.add(f"Dossier du travail gardé ({worktree}) : {output.strip()[-300:]}")
         return
-    job.add(f"Dossier du ticket retiré. La branche {annex['branch']} reste dans le dépôt {Path(repository).name}.")
+    job.add(f"Dossier du travail retiré. La branche {annex['branch']} reste dans le dépôt {Path(repository).name}.")
     try:
         worktree.parent.rmdir()
     except OSError:
@@ -6442,9 +6442,9 @@ def ticket_annex_job(job, project, container, operation, modules=""):
         code = run_stream(job, docker_command(SETTINGS, "stop", container))
     elif operation == "update":
         if not annex["managed"]:
-            raise ValueError("Annexe lancée hors du gestionnaire : ses modules se mettent à jour à la main.")
+            raise ValueError("Serveur lancé hors du gestionnaire : ses modules se mettent à jour à la main.")
         if annex["state"] != "running":
-            raise RuntimeError("Démarre l'annexe avant de mettre ses modules à jour.")
+            raise RuntimeError("Démarre le serveur du travail avant de mettre ses modules à jour.")
         arguments = [
             *ticket_annexes.annex_odoo_arguments(service.odoo_addons_paths(project), annex["database"]),
             "-u",
@@ -10289,7 +10289,7 @@ def create_ticket_annex_action(payload):
         str(payload.get("master_pwd") or "") if copy else "",
         str(payload.get("branch") or "").strip(),
     )
-    return Job(f"Annexe {ref} · {project}", create_ticket_annex_job, arguments, project=project)
+    return Job(f"Travail {ref} · {project}", create_ticket_annex_job, arguments, project=project)
 
 
 def ticket_annex_action(payload):
@@ -10303,7 +10303,7 @@ def ticket_annex_action(payload):
         raise ValueError("Modules à mettre à jour : noms techniques séparés par des virgules.")
     titles = {"start": "Démarrer", "stop": "Arrêter", "update": "Mettre à jour", "delete": "Supprimer"}
     return Job(
-        f"{titles[operation]} l'annexe {container}",
+        f"{titles[operation]} le travail {container}",
         ticket_annex_job,
         (project, container, operation, modules),
         project=project,

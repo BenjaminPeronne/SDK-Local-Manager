@@ -1718,7 +1718,7 @@ export default function Home() {
         )}
       >
         <Ticket className="mr-1.5 h-4 w-4" />
-        Tickets
+        Travaux
         {selectedProject?.ticket_annexes?.length ? (
           <span className="ml-1.5 rounded-full bg-primary/15 px-1.5 text-xs">
             {selectedProject.ticket_annexes.length}
