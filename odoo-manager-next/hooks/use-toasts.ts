@@ -3,12 +3,14 @@
 import { useCallback, useRef, useState } from "react";
 import { API_BASE } from "@/lib/api";
 import { apiTokenHeaders } from "@/lib/browser-token";
+import { addToast } from "@/lib/toasts";
 import type { Toast, ToastAction } from "@/lib/types";
 
-// Au-delà, les plus anciens partent : une rafale d'erreurs ne doit pas couvrir l'écran.
-export const MAX_VISIBLE_TOASTS = 4;
-
-export type PushToast = (kind: Toast["kind"], message: string, options?: { action?: ToastAction }) => void;
+export type PushToast = (
+  kind: Toast["kind"],
+  message: string,
+  options?: { action?: ToastAction; key?: string },
+) => void;
 
 /**
  * Notifications éphémères ; les erreurs sont aussi remontées au journal du backend.
@@ -24,18 +26,8 @@ export function useToasts() {
   }, []);
 
   const pushToast = useCallback<PushToast>((kind, message, options) => {
-    setToasts((current) => {
-      const repeated = current.find((toast) => toast.kind === kind && toast.message === message);
-      if (repeated) {
-        return current.map((toast) =>
-          toast === repeated
-            ? { ...toast, count: (toast.count ?? 1) + 1, shownAt: Date.now(), action: options?.action ?? toast.action }
-            : toast,
-        );
-      }
-      const toast = { id: toastId.current++, kind, message, shownAt: Date.now(), action: options?.action };
-      return [...current, toast].slice(-MAX_VISIBLE_TOASTS);
-    });
+    const toast = { id: toastId.current++, kind, message, shownAt: Date.now(), ...options };
+    setToasts((current) => addToast(current, toast));
     if (kind === "error") {
       void fetch(`${API_BASE}/api/errors/report`, {
         method: "POST",

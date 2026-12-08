@@ -537,6 +537,8 @@ export type Toast = {
   /** Relancé à chaque répétition : le délai d'affichage repart de zéro. */
   shownAt?: number;
   action?: ToastAction;
+  /** Même clé : le nouveau toast remplace l'ancien (le lancement d'une action devient sa fin). */
+  key?: string;
 };
 
 export type ToastAction = { label: string; onClick: () => void };

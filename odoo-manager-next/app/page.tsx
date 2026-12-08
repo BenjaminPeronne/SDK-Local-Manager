@@ -840,10 +840,12 @@ export default function Home() {
         pushToast(
           "info",
           `Action en attente : ${result.job.title}${result.job.waiting_for ? ` (${result.job.waiting_for.toLowerCase()})` : ""}. Elle démarrera automatiquement.`,
+          { key: `job:${result.job.id}` },
         );
       } else {
         pushToast("success", launchedMessage || `Action lancée : ${result.job.title}`, {
           action: launchedMessage ? { label: "Voir dans Activité", onClick: () => setActiveTab("logs") } : undefined,
+          key: `job:${result.job.id}`,
         });
       }
       void refreshJobs();

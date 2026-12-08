@@ -117,7 +117,12 @@ function ToastItem({
     <>
       <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", style.iconColor)} aria-hidden="true" />
       <span className="min-w-0 flex-1">
-        <span className="block max-h-40 overflow-y-auto whitespace-pre-line break-words">{toast.message}</span>
+        {/* Avec un lien, le détail complet est à un clic : quelques lignes suffisent et la liste reste visible. */}
+        <span
+          className={cn("block whitespace-pre-line break-words", action ? "line-clamp-4" : "max-h-40 overflow-y-auto")}
+        >
+          {toast.message}
+        </span>
         {action && (
           <span className="mt-1.5 block text-xs font-semibold underline underline-offset-2">
             {action.label} <span aria-hidden="true">→</span>

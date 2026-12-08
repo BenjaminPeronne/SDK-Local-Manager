@@ -49,7 +49,10 @@ export function useJobs({ pushToast, markApiSuccess, markApiFailure, onJobSuccee
       const message = !successful && job.error_message ? `${title}\n${job.error_message}` : title;
       // Le journal n'existe que dans un projet : une action générale n'a pas de lien.
       const action = job.project && onOpenJob ? { label: "Voir le journal", onClick: () => onOpenJob(job) } : undefined;
-      pushToast(successful ? "success" : job.status === "cancelled" ? "info" : "error", message, { action });
+      pushToast(successful ? "success" : job.status === "cancelled" ? "info" : "error", message, {
+        action,
+        key: `job:${job.id}`,
+      });
       void sendTaskNotification(job).catch(() => {
         // A refused system permission must not affect job polling.
       });
