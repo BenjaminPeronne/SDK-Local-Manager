@@ -13,6 +13,20 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.65.0",
+        "2026-12-08",
+        (
+            "Après la neutralisation d’une base, le journal liste les accès à des services extérieurs encore "
+            "remplis (jetons, clés, mots de passe de connecteurs) et les modules installés dont le code manque "
+            "au projet, que la neutralisation d’Odoo n’a pas pu traiter. Rien n’est effacé : à vérifier avant "
+            "les essais.",
+            "Quand un module demande une autre version d’un paquet Python que celle installée, la version "
+            "demandée est installée automatiquement, aussi à l’ouverture et à la neutralisation d’une base.",
+            "Le détail d’une opération en erreur est plus court : l’erreur lisible et sa cause probable "
+            "d’abord, le message complet replié.",
+        ),
+    ),
+    (
         "0.64.0",
         "2026-12-08",
         (
