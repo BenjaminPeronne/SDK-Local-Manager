@@ -402,9 +402,13 @@ done
 # Interpréteur d'Odoo : celui du venv de l'image, sinon python3. `$0` porte le script, `$@` ses arguments.
 # Copie de init/requirements_pip.txt du projet, lue par pip dans le conteneur Odoo.
 CONTAINER_PIP_REQUIREMENTS = "/tmp/odoo-manager-requirements_pip.txt"
-# Paquet PyPI sans rapport avec les outils Google (un outil de recherche web) : aucun module Odoo n'en
-# a besoin. D'anciennes versions du gestionnaire l'ajoutaient pour « No module named 'google' ».
-USELESS_PIP_PACKAGES = {"google"}
+# Paquets PyPI qu'aucun module Odoo n'utilise, ajoutés par erreur par d'anciennes versions du gestionnaire :
+# « google » pour « No module named 'google' », « External » lu dans le message d'Odoo 18
+# « dépendance externe non trouvée : External dependency fsspec… ».
+USELESS_PIP_PACKAGES = {
+    "google": "le paquet « google » n'a rien à voir avec les outils Google",
+    "external": "le paquet « External » a été ajouté par erreur, ce n'est pas une dépendance d'un module",
+}
 
 
 def pip_requirement_name(line):
@@ -2752,14 +2756,13 @@ class ProjectService:
     def drop_useless_pip_requirements(self, project, log=None):
         requirements = self.pip_requirements_path(project)
         lines = self.project_pip_requirements(project).splitlines()
-        kept = [line for line in lines if pip_requirement_name(line) not in USELESS_PIP_PACKAGES]
-        if len(kept) == len(lines):
+        dropped = [pip_requirement_name(line) for line in lines if pip_requirement_name(line) in USELESS_PIP_PACKAGES]
+        if not dropped:
             return
+        kept = [line for line in lines if pip_requirement_name(line) not in USELESS_PIP_PACKAGES]
         requirements.write_text("".join(f"{line}\n" for line in kept), encoding="utf-8")
-        self.log(
-            log,
-            "Ligne « google » retirée de init/requirements_pip.txt : ce paquet n'a rien à voir avec les outils Google.",
-        )
+        for name in dict.fromkeys(dropped):
+            self.log(log, f"Ligne retirée de init/requirements_pip.txt : {USELESS_PIP_PACKAGES[name]}.")
 
     def set_project_pip_requirements(self, project, text, log=None):
         """Enregistre la liste saisie dans les réglages, puis l'installe si le conteneur Odoo tourne.
@@ -2769,11 +2772,14 @@ class ProjectService:
         while lines and not lines[-1]:
             lines.pop()
         for number, line in enumerate(lines, start=1):
-            if pip_requirement_name(line) in USELESS_PIP_PACKAGES:
+            name = pip_requirement_name(line)
+            if name == "google":
                 raise ValueError(
                     f"Ligne {number} : le paquet « google » n'a rien à voir avec les outils Google. Indique le "
                     "vrai paquet : google-genai, google-auth, google-cloud-storage…"
                 )
+            if name in USELESS_PIP_PACKAGES:
+                raise ValueError(f"Ligne {number} : {USELESS_PIP_PACKAGES[name]}. Retire cette ligne.")
         requirements = self.pip_requirements_path(project)
         previous = requirements.read_bytes() if requirements.exists() else None
         requirements.parent.mkdir(parents=True, exist_ok=True)

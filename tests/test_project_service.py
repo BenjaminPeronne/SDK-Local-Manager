@@ -2365,7 +2365,8 @@ class ProjectServiceTests(unittest.TestCase):
         # Écrite par d'anciennes versions pour « No module named 'google' » : ce paquet ne sert jamais.
         requirements = self.project_path / "init" / "requirements_pip.txt"
         requirements.parent.mkdir(parents=True)
-        requirements.write_text("google\n# outils\ngoogle-genai\n", encoding="utf-8")
+        # « External » : lu dans le message d'Odoo 18 « External dependency fsspec… not installed ».
+        requirements.write_text("google\n# outils\nExternal\ngoogle-genai\n", encoding="utf-8")
 
         self.service.install_project_pip_requirements("DEMO", log=lambda _line: None)
 
