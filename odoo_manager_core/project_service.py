@@ -93,7 +93,7 @@ except Exception as exc:
     print("sans réponse : " + type(exc).__name__)
     sys.exit(2)
 print("HTTP %s" % status)
-sys.exit(0 if status < 500 else 1)
+sys.exit(0 if status < 500 and status != 404 else 1)
 """
 POSTGRES_HEALTHCHECK_START_PERIOD = "120s"
 
@@ -579,6 +579,51 @@ except Exception as exc:
         pass
     sys.exit(1)
 """
+# Importe le module base d'Odoo. À l'échec : ERROR=…, puis PIN=paquet==version pour chaque paquet de la trace
+# qu'Odoo fixe dans son requirements.txt à une autre version (la plus récente qu'il prévoit).
+ODOO_BASE_CHECK_SCRIPT = """import os, re, sys, traceback
+from importlib import metadata, util
+try:
+    import odoo.addons.base
+    sys.exit(0)
+except ModuleNotFoundError as exc:
+    if (exc.name or "").split(".")[0] == "odoo" and not (exc.name or "").startswith("odoo.addons.base"):
+        sys.exit(0)
+    failed = exc
+except Exception as exc:
+    failed = exc
+print("ERROR=%s: %s" % (type(failed).__name__, failed))
+norm = lambda name: re.sub(r"[-_.]+", "-", name).lower()
+owners = {}
+for dist in metadata.distributions():
+    tops = (dist.read_text("top_level.txt") or "").split()
+    tops = tops or {str(path).split("/")[0] for path in dist.files or ()}
+    for top in tops:
+        owners.setdefault(top, dist.metadata["Name"])
+tops = [frame.filename.split("-packages/")[1].split("/")[0]
+        for frame in reversed(traceback.extract_tb(failed.__traceback__)) if "-packages/" in frame.filename]
+broken = [norm(owners[top]) for top in tops if top in owners]
+spec = util.find_spec("odoo")
+pins = {}
+try:
+    lines = open(os.path.join(os.path.dirname(os.path.dirname(spec.origin)), "requirements.txt")).read().splitlines()
+except (OSError, AttributeError, TypeError):
+    lines = []
+key = lambda version: tuple(int(part) for part in re.findall(r"\\d+", version))
+for line in lines:
+    match = re.match(r"\\s*([A-Za-z0-9_.-]+)\\s*==\\s*([\\w.]+)", line)
+    if match and key(match.group(2)) > key(pins.get(norm(match.group(1)), "")):
+        pins[norm(match.group(1))] = match.group(2)
+for name in dict.fromkeys(broken):
+    try:
+        installed = metadata.version(name)
+    except Exception:
+        installed = ""
+    if name in pins and pins[name] != installed:
+        print("PIN=%s==%s" % (name, pins[name]))
+sys.exit(1)
+"""
+MAX_ODOO_PACKAGE_REPAIRS = 4
 # Séries antérieures essayées quand la dernière version publiée s'installe sans se charger.
 MAX_PYTHON_PACKAGE_DOWNGRADES = 4
 
@@ -851,6 +896,10 @@ class MissingPythonDependency(OdooError):
         super().__init__(
             f"Odoo ne charge pas la base : le paquet Python « {self.package} » {problem} dans le conteneur. {reason}".strip()
         )
+
+
+class OdooPagesMissing(OdooError):
+    """Odoo répond 404 sur sa page de connexion : son module base ou web n'a pas pu se charger."""
 
 
 class LegacyPostgresDsnError(OdooError):
@@ -2180,6 +2229,7 @@ class ProjectService:
         sleep = sleep or jobs.sleep
         started = time.monotonic()
         attempt = 0
+        not_found = 0
         missing_since = None
         while True:
             waited = int(time.monotonic() - started)
@@ -2198,6 +2248,9 @@ class ProjectService:
             attempt += 1
             if detail[0].startswith("HTTP 5"):
                 self.raise_for_odoo_startup_failure(container, log=log)
+            not_found = not_found + 1 if detail[0] == "HTTP 404" else 0
+            if not_found >= 3:
+                raise OdooPagesMissing("Odoo répond, mais sa page de connexion n'existe pas : une partie d'Odoo n'a pas pu se charger.")
             state = self.odoo_server_state(container)
             if state in {"running", "unknown"}:
                 missing_since = None
@@ -2523,10 +2576,16 @@ class ProjectService:
             launch()
             self.wait_odoo_port(container, log=log, sleep=sleep)
         installed = []
+        repaired = False
         while True:
             try:
                 self.wait_odoo_http(container, log=log, sleep=sleep)
                 return
+            except OdooPagesMissing as exc:
+                if repaired or not self.repair_odoo_python_packages(project, log=log):
+                    self.odoo_startup_diagnostics(container, log=log)
+                    raise OdooError(f"{exc} Le journal d'Odoo ci-dessus en donne la cause.") from exc
+                repaired = True
             except LegacyPostgresDsnError:
                 if launched:
                     self.odoo_startup_diagnostics(container, log=log)
@@ -2936,7 +2995,45 @@ class ProjectService:
                 f"Installation d'une version antérieure : {requirement}",
             )
             self._pip_install(project, requirement, log)
+        # pip a pu remplacer un paquet fixé par Odoo (cryptography 51 sous pyOpenSSL 19 : base ne se charge plus).
+        self.repair_odoo_python_packages(project, log=log)
         self.record_python_requirement(project, requirement, log=log)
+
+    def repair_odoo_python_packages(self, project, log=None):
+        """Vérifie que le module base d'Odoo se charge ; sinon installe, pour les paquets en cause, la
+        version qu'Odoo prévoit dans son requirements.txt, et la note dans init/requirements_pip.txt.
+
+        Retourne les versions installées ([] si Odoo se chargeait déjà) ; lève une erreur si rien ne répare.
+        """
+        applied = []
+        for _ in range(MAX_ODOO_PACKAGE_REPAIRS + 1):
+            code, output = self.capture(
+                self.docker(
+                    "exec",
+                    f"odoo-{project}",
+                    "sh",
+                    "-c",
+                    ODOO_PYTHON_PREFIX + 'cd /home/odoo/srv/server/odoo 2>/dev/null; exec "$py" -c "$0"',
+                    ODOO_BASE_CHECK_SCRIPT,
+                ),
+                timeout=120,
+            )
+            lines = [line.strip() for line in output.splitlines()]
+            error = next((line[len("ERROR=") :] for line in lines if line.startswith("ERROR=")), "")
+            if code == 0 or not error:
+                for pin in applied:
+                    self.record_python_requirement(project, pin, log=log)
+                return applied
+            pins = [line[len("PIN=") :] for line in lines if line.startswith("PIN=")]
+            pins = [pin for pin in pins if pin not in applied]
+            if not pins or len(applied) >= MAX_ODOO_PACKAGE_REPAIRS:
+                raise RuntimeError(
+                    f"Odoo ne se charge plus dans son conteneur ({error}) et aucune version prévue par Odoo ne "
+                    "corrige ce paquet. Essaie une version de Python plus récente dans les Réglages du projet."
+                )
+            self.log(log, f"Odoo ne se charge plus ({error}). Installation de la version prévue par Odoo : {pins[0]}")
+            self._pip_install(project, pins[0], log)
+            applied.append(pins[0])
 
     def _pip_install(self, project, requirement, log):
         lines = []

@@ -1,12 +1,13 @@
 import io
 import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 from unittest.mock import ANY, patch
 
-from odoo_manager_core import database_restore
+from odoo_manager_core import database_restore, project_service
 from odoo_manager_core.config import ManagerSettings
 from odoo_manager_core.project_service import (
     COLLATION_MISMATCH_SQL,
@@ -2494,6 +2495,72 @@ class ProjectServiceTests(unittest.TestCase):
             output.insert(0, "WARNING: Retrying (Retry(total=4)) after connection broken by NewConnectionError")
             with self.assertRaisesRegex(RuntimeError, "réseau"):
                 self.service.install_python_package("DEMO", "google-genai", log=lambda _line: None)
+
+    def test_package_that_breaks_odoo_gets_the_version_odoo_plans(self):
+        # google-genai monte cryptography en 51 : pyOpenSSL 19 ne se charge plus, Odoo prévoit 24.1.0.
+        checks = [
+            (1, "ERROR=AttributeError: module 'lib' has no attribute 'GEN_EMAIL'\nPIN=pyopenssl==24.1.0"),
+            (1, "ERROR=ModuleNotFoundError: No module named 'x509'\nPIN=urllib3==2.0.7"),
+            (0, ""),
+        ]
+        capture = self.runner.capture
+        self.runner.capture = lambda command, cwd=None, timeout=10: (
+            checks.pop(0) if any("odoo.addons.base" in part for part in command) else capture(command, cwd, timeout)
+        )
+
+        self.service.install_python_package("DEMO", "google-genai", log=lambda _line: None)
+
+        self.assertEqual(
+            ["google-genai", "pyopenssl==24.1.0", "urllib3==2.0.7"],
+            [command[-1] for command, _cwd in self.runner.streams],
+        )
+        requirements = (self.project_path / "init" / "requirements_pip.txt").read_text(encoding="utf-8")
+        self.assertEqual("pyopenssl==24.1.0\nurllib3==2.0.7\ngoogle-genai\n", requirements)
+
+    def test_odoo_broken_without_planned_version_is_reported(self):
+        capture = self.runner.capture
+        self.runner.capture = lambda command, cwd=None, timeout=10: (
+            (1, "ERROR=ImportError: libfoo.so")
+            if any("odoo.addons.base" in part for part in command)
+            else capture(command, cwd, timeout)
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "Odoo ne se charge plus .*libfoo"):
+            self.service.repair_odoo_python_packages("DEMO", log=lambda _line: None)
+
+    def test_odoo_base_check_finds_the_planned_version_of_the_failing_package(self):
+        # Le script tourne vraiment : un faux paquet « odoo » dont base importe un paquet cassé.
+        root = self.project_path / "check"
+        site = root / "lib" / "site-packages"
+        (root / "odoo" / "addons" / "base").mkdir(parents=True)
+        (root / "odoo" / "__init__.py").write_text("", encoding="utf-8")
+        (root / "odoo" / "addons" / "__init__.py").write_text("", encoding="utf-8")
+        (root / "odoo" / "addons" / "base" / "__init__.py").write_text("import brokenpkg\n", encoding="utf-8")
+        (root / "requirements.txt").write_text(
+            "brokenpkg==1.0 ; python_version < '3.12'\nbrokenpkg==2.0 ; python_version >= '3.12'\n", encoding="utf-8"
+        )
+        (site / "brokenpkg").mkdir(parents=True)
+        (site / "brokenpkg" / "__init__.py").write_text("raise AttributeError('GEN_EMAIL')\n", encoding="utf-8")
+        info = site / "brokenpkg-1.0.dist-info"
+        info.mkdir()
+        (info / "METADATA").write_text("Name: brokenpkg\nVersion: 1.0\n", encoding="utf-8")
+        (info / "top_level.txt").write_text("brokenpkg\n", encoding="utf-8")
+
+        result = subprocess.run(
+            [sys.executable, "-I", "-c", f"import sys; sys.path[:0] = [{str(root)!r}, {str(site)!r}]; exec(sys.argv[1])",
+             project_service.ODOO_BASE_CHECK_SCRIPT],
+            capture_output=True, text=True, timeout=60,
+        )
+
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertIn("ERROR=AttributeError: GEN_EMAIL", result.stdout)
+        self.assertIn("PIN=brokenpkg==2.0", result.stdout)
+
+    def test_login_page_missing_inside_the_container_is_a_failure(self):
+        self.runner.capture = lambda command, cwd=None, timeout=10: (1, "HTTP 404")
+
+        with self.assertRaises(project_service.OdooPagesMissing):
+            self.service.wait_odoo_http("odoo-DEMO", log=lambda _line: None, sleep=lambda _seconds: None)
 
     def test_older_version_bound_drops_the_current_series(self):
         self.assertEqual("3", older_version_bound("3.5.0"))
