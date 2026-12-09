@@ -321,7 +321,10 @@ ENTRYPOINT = """\
 #!/bin/bash
 set -e
 # Numéro de série et configuration gardés dans le volume de la box (/home/pi) d'un démarrage à l'autre.
-[ -s /home/pi/serial-number ] || printf 'SDK%s\\n' "$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \\n')" > /home/pi/serial-number
+# Sans fin de ligne : le code IoT 20 la garde dans l'identifiant de la box.
+serial="$(cat /home/pi/serial-number 2>/dev/null || true)"
+[ -n "$serial" ] || serial="SDK$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \\n')"
+printf '%s' "$serial" > /home/pi/serial-number
 [ -s /home/pi/odoo.conf ] || printf '[options]\\nlist_db = False\\nmax_cron_threads = 0\\ndata_dir = /home/pi/data\\nlog_handler = :INFO,werkzeug:WARNING\\n' > /home/pi/odoo.conf
 mkdir -p /run/dbus && rm -f /run/dbus/pid && dbus-daemon --system --fork
 cupsd
@@ -331,6 +334,10 @@ python /usr/local/bin/iotbox-lan-scan &
 sleep 8
 handlers="addons/${IOTBOX_MODULES%%,*}/iot_handlers"
 cp -a "/home/pi/odoo-source/$handlers/." "/home/pi/odoo/$handlers/"
+# Terminaux Six et Worldline (20.0) : bibliothèques du seul Raspberry Pi, dont l'échec arrête la box avant qu'elle
+# se présente à la base. Ingenico passe par un autre pilote.
+rm -f "/home/pi/odoo/$handlers/interfaces/tim_interface.py" "/home/pi/odoo/$handlers/interfaces/ctep_interface.py" \\
+    "/home/pi/odoo/$handlers/drivers/six_driver.py" "/home/pi/odoo/$handlers/drivers/worldline_driver.py"
 cd /home/pi/odoo
 # La page de la box lit ce journal ; Docker garde le sien.
 mkdir -p /var/log/odoo
