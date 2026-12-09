@@ -13,6 +13,15 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.67.0",
+        "2026-12-08",
+        (
+            "Nouvel onglet Travaux : à partir du numéro d’un ticket d’assistance ou d’une tâche de projet, le "
+            "gestionnaire retrouve sa branche, la lance sur son propre serveur Odoo à côté de celui de dev et "
+            "met à jour les modules qu’elle modifie.",
+        ),
+    ),
+    (
         "0.66.2",
         "2026-12-08",
         (
