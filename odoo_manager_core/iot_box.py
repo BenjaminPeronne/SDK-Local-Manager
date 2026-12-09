@@ -5,7 +5,7 @@ avec le code Odoo du projet choisi, donc dans sa version : changer de projet rec
 La configuration de la box (base reliée, numéro de série) reste dans un volume par version.
 
 Le code IoT 17.0 et 18.0 est écrit pour le Raspberry Pi (sudo, dépôt git dans /home/pi/odoo,
-numéro de série dans /sys) : l'image en reproduit juste assez. Celui de 19.0 a un mode « Test »
+numéro de série dans /sys) : l'image en reproduit juste assez. Celui de 19.0 et 20.0 a un mode « Test »
 prévu pour tourner ailleurs que sur un Pi.
 """
 
@@ -31,14 +31,17 @@ IOTBOX_MODULES = {
     "17.0": "hw_drivers,hw_escpos,hw_posbox_homepage,web",
     "18.0": "hw_drivers,hw_escpos,hw_posbox_homepage,web",
     "19.0": "iot_drivers,web",
+    "20.0": "iot_drivers,web",
 }
 # Paramètre où la base attend le jeton d'appairage (assistant « Connecter une IoT Box » d'Odoo).
+# Absente ici, la version garde le jeton sur une box « brouillon » (voir `store_token_sql`).
 IOTBOX_TOKEN_PARAMETERS = {"17.0": "iot_token", "18.0": "iot_token", "19.0": "iot.iot_token"}
 # Page de la box qui reçoit ce jeton.
 IOTBOX_CONNECT_ROUTES = {
     "17.0": "/hw_posbox_homepage/connect_to_server",
     "18.0": "/hw_posbox_homepage/connect_to_server",
     "19.0": "/iot_drivers/connect_to_server",
+    "20.0": "/iot_drivers/connect_to_server",
 }
 
 DOCKERFILE = """\
@@ -51,7 +54,7 @@ RUN apt-get update \\
  && rm -rf /var/lib/apt/lists/*
 RUN . "$PYTHON_VENV_PATH/bin/activate" \\
  && pip install --no-cache-dir netifaces pycups python-escpos websocket-client schedule pyusb pyserial \\
-    pyudev evdev polib zeroconf PyKCS11 screeninfo dbus-python --config-settings=setup-args=-Dtests=false
+    pyudev evdev polib zeroconf PyKCS11 screeninfo dbus-python sentry-sdk --config-settings=setup-args=-Dtests=false
 RUN id pi >/dev/null 2>&1 || useradd -M -d /home/pi pi
 RUN usermod -aG lpadmin pi
 COPY sudo /usr/local/bin/
@@ -59,15 +62,16 @@ COPY git /usr/bin/git
 COPY nmcli /usr/bin/nmcli
 COPY inactive /usr/bin/systemctl
 COPY inactive /usr/bin/wlr-randr
+COPY inactive /usr/bin/tailscale
 RUN mv /usr/lib/cups/backend/socket /usr/lib/cups/socket-real
 COPY socket_backend.py /usr/lib/cups/backend/socket
 COPY entrypoint.sh /usr/local/bin/iotbox-entrypoint
 COPY lan_scan.py /usr/local/bin/iotbox-lan-scan
 COPY sitecustomize.py /tmp/sitecustomize.py
-RUN chmod +x /usr/local/bin/sudo /usr/bin/git /usr/bin/nmcli /usr/bin/systemctl /usr/bin/wlr-randr /usr/lib/cups/backend/socket /usr/local/bin/iotbox-entrypoint \\
+RUN chmod +x /usr/local/bin/sudo /usr/bin/git /usr/bin/nmcli /usr/bin/systemctl /usr/bin/wlr-randr /usr/bin/tailscale /usr/lib/cups/backend/socket /usr/local/bin/iotbox-entrypoint \\
  && mv /tmp/sitecustomize.py "$("$PYTHON_VENV_PATH/bin/python" -c 'import sysconfig;print(sysconfig.get_paths()["purelib"])')/" \\
- && mkdir -p /var/odoo /root_bypass_ramdisks/etc/ssl/certs /root_bypass_ramdisks/etc/ssl/private /root_bypass_ramdisks/etc/ld.so.conf.d \\
- && chown -R pi /etc/ssl/certs /etc/ssl/private /root_bypass_ramdisks \\
+ && mkdir -p /var/odoo /tmp_ram /root_bypass_ramdisks/etc/ssl/certs /root_bypass_ramdisks/etc/ssl/private /root_bypass_ramdisks/etc/ld.so.conf.d \\
+ && chown -R pi /etc/ssl/certs /etc/ssl/private /root_bypass_ramdisks /tmp_ram \\
  && echo 24.10 > /var/odoo/iotbox_version && echo "IoT Box virtuelle" > /var/odoo/device-model
 EXPOSE 8069
 ENTRYPOINT ["/usr/local/bin/iotbox-entrypoint"]
@@ -95,7 +99,7 @@ exit 0
 
 INACTIVE_SHIM = """\
 #!/bin/sh
-# Services (wifi en point d'accès) et écrans du Raspberry Pi, absents ici : répondre « inactif » et jamais « actif ».
+# Services (wifi en point d'accès), écrans et accès à distance (tailscale) du Raspberry Pi, absents ici : répondre « inactif » et jamais « actif ».
 exit 3
 """
 
@@ -471,6 +475,23 @@ def pairing_token(project, db_name, token, db_uuid, enterprise_code):
     """Jeton au format d'Odoo 18+, accepté aussi par la box 17 : la box joint Odoo par le réseau Docker."""
     query = urlencode({"token": token, "db_uuid": db_uuid, "enterprise_code": enterprise_code, "db_name": db_name})
     return f"http://odoo-{project}:8069?{query}"
+
+
+def store_token_sql(version, token):
+    """SQL qui range le jeton là où la base l'attend, comme l'assistant « Connecter une IoT Box » d'Odoo."""
+    parameter = IOTBOX_TOKEN_PARAMETERS.get(version)
+    if parameter:
+        return (
+            "insert into ir_config_parameter (key, value, create_date, write_date) "
+            f"values ({sql_literal(parameter)}, {sql_literal(token)}, now() at time zone 'utc', now() at time zone 'utc') "
+            "on conflict (key) do update set value = excluded.value, write_date = excluded.write_date;"
+        )
+    # Dès 20.0, une box « brouillon » porte le jeton (appairage hors ligne d'Odoo) : la box s'y substitue en se
+    # présentant, ou reprend sa fiche existante ; Odoo efface au bout d'une heure un brouillon resté sans box.
+    return (
+        "insert into iot_box (name, token, create_date, write_date) "
+        f"values ('Connecting offline...', {sql_literal(token)}, now() at time zone 'utc', now() at time zone 'utc');"
+    )
 
 
 def connect_command(version, token):

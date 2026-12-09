@@ -15,6 +15,13 @@ class IotBoxRecipeTests(unittest.TestCase):
         self.assertIn("16.0", iot_box.unsupported_reason("16.0"))
         self.assertIn("inconnue", iot_box.unsupported_reason(""))
 
+    def test_token_goes_where_each_version_expects_it(self):
+        self.assertIn("'iot.iot_token'", iot_box.store_token_sql("19.0", "abc"))
+        self.assertIn("'iot_token'", iot_box.store_token_sql("17.0", "abc"))
+        v20 = iot_box.store_token_sql("20.0", "abc")
+        self.assertTrue(v20.startswith("insert into iot_box"))
+        self.assertIn("'abc'", v20)
+
     def test_build_context_keeps_unix_line_endings(self):
         with tempfile.TemporaryDirectory() as directory:
             context = iot_box.write_build_context(Path(directory) / "build")
@@ -157,7 +164,7 @@ class IotBoxJobTests(unittest.TestCase):
             patch.object(web, "project_odoo_version", return_value="16.0"),
             patch.object(web, "run_stream") as run_stream,
         ):
-            with self.assertRaisesRegex(RuntimeError, "17.0, 18.0, 19.0"):
+            with self.assertRaisesRegex(RuntimeError, "17.0, 18.0, 19.0, 20.0"):
                 web.start_iotbox_job(object(), "demo")
         run_stream.assert_not_called()
 

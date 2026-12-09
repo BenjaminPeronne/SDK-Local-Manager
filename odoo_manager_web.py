@@ -4319,14 +4319,7 @@ def link_iotbox_job(job, project, db_name):
     parameters = dict(line.split("|", 1) for line in output.splitlines() if "|" in line)
     # Même jeton que celui de l'assistant d'Odoo : la base le reconnaît quand la box se présente.
     token = secrets.token_hex(16)
-    parameter = iot_box.IOTBOX_TOKEN_PARAMETERS[version]
-    code, output = psql_capture(
-        project,
-        "insert into ir_config_parameter (key, value, create_date, write_date) "
-        f"values ({database_restore.sql_literal(parameter)}, {database_restore.sql_literal(token)}, now() at time zone 'utc', now() at time zone 'utc') "
-        "on conflict (key) do update set value = excluded.value, write_date = excluded.write_date;",
-        db_name,
-    )
+    code, output = psql_capture(project, iot_box.store_token_sql(version, token), db_name)
     if code != 0:
         raise RuntimeError(f"Impossible de préparer la connexion dans {db_name} : {output[-300:]}")
 
@@ -4336,7 +4329,7 @@ def link_iotbox_job(job, project, db_name):
     job.add(f"Connexion de l'IoT Box à {db_name}...")
     connect_iotbox(job, version, pairing)
 
-    # La box se présente sous son numéro de série (19) ou son adresse MAC (17, 18) ; son « ip » dans Odoo devient
+    # La box se présente sous son numéro de série (19, 20) ou son adresse MAC (17, 18) ; son « ip » dans Odoo devient
     # le nom de son certificat dès qu'elle en a un.
     _code, mac = run_capture(
         docker_command(
