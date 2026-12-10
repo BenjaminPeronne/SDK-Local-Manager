@@ -21,16 +21,54 @@ import { RefinedPanel, RefinedRow, RefinedSectionHeader } from "@/components/com
 import { DefaultPasswordInput } from "@/components/common/default-password-input";
 import { DEFAULT_MASTER_PASSWORD } from "@/lib/odoo-defaults";
 import { api } from "@/lib/api";
+import { gitlabSearchTerm, refMatches } from "@/lib/ticket-branches";
 
 /** Seuls les clones Git propres au projet peuvent porter la branche d'un ticket. */
 function gitRepositories(repositories: ModuleRepository[]) {
   return repositories.filter((item) => item.source === "git" && !item.standard);
 }
 
-type TicketBranchMatch = { repository: string; name: string; branch: string; remote: boolean };
+/** `url` et `base` : branche trouvée sur GitLab dans un dépôt que le projet n'a pas (cloné pour le travail). */
+type TicketBranchMatch = {
+  repository: string;
+  name: string;
+  branch: string;
+  remote: boolean;
+  url?: string;
+  base?: string;
+};
 type TicketBranchSearch = { ref: string; matches: TicketBranchMatch[]; unreachable: string[] };
 const NEW_BRANCH = "__new__";
-const matchKey = (match: TicketBranchMatch) => `${match.repository}\n${match.branch}`;
+const matchKey = (match: TicketBranchMatch) => `${match.url || match.repository}\n${match.branch}`;
+
+// shortcut: seuls les dépôts dont le nom contient le premier mot du projet sont fouillés ; à élargir si un
+// client range son code sous un autre nom.
+async function gitlabTicketBranches(projectName: string, ref: string): Promise<TicketBranchMatch[]> {
+  const bridge = typeof window === "undefined" ? undefined : window.sdkDesktop;
+  const term = gitlabSearchTerm(projectName);
+  if (!bridge || !term || !(await bridge.gitlabStatus()).connected) return [];
+  const projects = await bridge.gitlabProjects(term);
+  const found = await Promise.all(
+    projects.map((item) =>
+      bridge
+        .gitlabRefs(item.id, ref)
+        .then((refs) =>
+          refs.branches
+            .filter((branch) => refMatches(branch.name, ref))
+            .map((branch) => ({
+              repository: "",
+              name: item.path,
+              branch: branch.name,
+              remote: true,
+              url: item.sshUrl,
+              base: item.defaultBranch,
+            })),
+        )
+        .catch(() => []),
+    ),
+  );
+  return found.flat();
+}
 
 type CreateJob = (action: string, payload?: Record<string, unknown>) => Promise<Job | null>;
 
@@ -180,8 +218,12 @@ function NewAnnexForm({
         method: "POST",
         body: JSON.stringify({ ref: cleanRef }),
       })
-        .then((result) => {
-          if (active) setSearch({ ref: cleanRef.toLowerCase(), ...result });
+        .then(async (result) => {
+          // Rien dans les dépôts du projet : la branche a pu être poussée dans un autre dépôt du client.
+          const outside = result.matches.length
+            ? []
+            : await gitlabTicketBranches(project.name, cleanRef).catch(() => []);
+          if (active) setSearch({ ref: cleanRef.toLowerCase(), ...result, matches: [...result.matches, ...outside] });
         })
         .catch(() => {
           if (active) setSearch({ ref: cleanRef.toLowerCase(), matches: [], unreachable: ["GitLab"] });
@@ -228,7 +270,7 @@ function NewAnnexForm({
                 {matches.map((match) => (
                   <SelectItem key={matchKey(match)} value={matchKey(match)}>
                     {match.branch} · {match.name}
-                    {match.remote ? "" : " (sur ce poste seulement)"}
+                    {match.url ? " (dépôt hors du projet)" : match.remote ? "" : " (sur ce poste seulement)"}
                   </SelectItem>
                 ))}
                 <SelectItem value={NEW_BRANCH}>Créer une nouvelle branche</SelectItem>
@@ -244,6 +286,12 @@ function NewAnnexForm({
               Serveur injoignable pour : {searched.unreachable.join(", ")}.
             </span>
           ) : null}
+          {found?.url && (
+            <span className="text-xs font-normal text-muted-foreground">
+              Ce dépôt n&apos;est pas dans le projet : il sera téléchargé dans le dossier du travail, et ses modules
+              remplacent ceux du projet qui portent le même nom.
+            </span>
+          )}
           {found && (
             <span className="text-xs font-normal text-muted-foreground">
               Les modules que cette branche modifie seront mis à jour dans la base.
@@ -329,7 +377,7 @@ function NewAnnexForm({
             submitting ||
             !searched ||
             !subjectOk ||
-            !(found ? found.repository : repository) ||
+            !(found ? found.url || found.repository : repository) ||
             !database ||
             (copy && !masterPwd)
           }
@@ -342,6 +390,8 @@ function NewAnnexForm({
                 subject: found ? "" : subject.trim(),
                 repository: found ? found.repository : repository,
                 branch: found ? found.branch : "",
+                repository_url: found?.url ?? "",
+                base: found?.base ?? "",
                 db: database,
                 copy,
                 master_pwd: copy ? masterPwd : "",

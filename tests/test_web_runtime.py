@@ -3879,3 +3879,26 @@ class RemoveTreeTests(unittest.TestCase):
         with patch.object(web, "platform_id", return_value="macos"), patch.object(web, "run_capture") as run:
             self.assertFalse(web.remove_tree_in_container(Path("/w/demo")))
         run.assert_not_called()
+
+
+class AnnexCloneRemovalTests(unittest.TestCase):
+    """Clone d'un dépôt hors du projet : jamais effacé s'il porte du travail pas encore envoyé."""
+
+    def remove(self, status, unsent):
+        with tempfile.TemporaryDirectory() as temporary:
+            worktree = Path(temporary) / "ti21763" / "securidom-addons"
+            worktree.mkdir(parents=True)
+            job = Mock()
+            outputs = {"status": (0, status), "log": (0, unsent)}
+            with patch.object(web, "checkout_git", side_effect=lambda _c, _r, verb, *_a: outputs[verb]):
+                web.remove_annex_clone(job, Mock(), worktree, "TI21763")
+            return worktree.exists(), job.add.call_args.args[0]
+
+    def test_clean_clone_is_removed(self):
+        exists, message = self.remove("", "")
+        self.assertFalse(exists)
+        self.assertIn("reste sur GitLab", message)
+
+    def test_modified_or_unsent_clone_is_kept(self):
+        self.assertTrue(self.remove(" M securidom_base/models.py\n", "")[0])
+        self.assertTrue(self.remove("", "c1d3654 [IMP] french translations\n")[0])

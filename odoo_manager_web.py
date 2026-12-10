@@ -6317,7 +6317,21 @@ def annex_changed_modules(job, creator, root, worktree, base):
     )
 
 
-def create_ticket_annex_job(job, project, ref, subject, repository, database, copy, master_pwd, branch=""):
+def clone_annex_repository(job, creator, url, branch, checkout):
+    """Clone de `url` sur `branch`, pour une branche trouvée dans un dépôt GitLab hors du projet."""
+    checkout.parent.mkdir(parents=True, exist_ok=True)
+    job.add(f"Téléchargement de la branche {branch}…")
+    clone = creator.git(
+        *REPOSITORY_GIT_OPTIONS, "clone", "--no-tags", "--branch", branch, "--", url, creator.command_path(checkout)
+    )
+    code, output = creator.project_service.capture(clone, cwd=creator.command_cwd, timeout=600)
+    if code:
+        raise repository_clone_error(output)
+
+
+def create_ticket_annex_job(
+    job, project, ref, subject, repository, database, copy, master_pwd, branch="", repository_url="", base=""
+):
     project = validate_project(project)
     ref = ticket_annexes.normalize_ref(ref)
     if branch:
@@ -6330,9 +6344,17 @@ def create_ticket_annex_job(job, project, ref, subject, repository, database, co
     container = ticket_annexes.annex_container(project, ref)
     if container_status(container) != "absent":
         raise RuntimeError(f"Le travail {ref} existe déjà dans {project}.")
-    target = switchable_repository(project, repository)
-    if target["kind"] != "git" or target["core"]:
-        raise ValueError("Choisis un dépôt de modules suivi par Git (ni Odoo ni Enterprise).")
+    if repository_url:
+        # Branche trouvée sur GitLab dans un dépôt que le projet n'a pas : il est cloné dans le dossier du travail.
+        if not branch:
+            raise ValueError("Branche attendue pour un dépôt hors du projet.")
+        repository_url = validate_gitlab_repository(repository_url)
+        base = validate_git_ref(base) if base else ""
+    else:
+        target = switchable_repository(project, repository)
+        if target["kind"] != "git" or target["core"]:
+            raise ValueError("Choisis un dépôt de modules suivi par Git (ni Odoo ni Enterprise).")
+        base = target["branch"]
     service = project_service()
     service.start_project(project, log=job.add)
     if copy:
@@ -6346,18 +6368,22 @@ def create_ticket_annex_job(job, project, ref, subject, repository, database, co
         project, database = existing_odoo_database(project, database)
 
     creator = ProjectCreator(SETTINGS, WORKSPACE, service)
-    root = target["root"]
-    relative = Path("odoo") / "annexes" / ref.lower() / root.name
+    name = repository_url.rsplit("/", 1)[-1].removesuffix(".git") if repository_url else target["root"].name
+    relative = Path("odoo") / "annexes" / ref.lower() / name
     worktree = WORKSPACE / project / relative
+    # Dépôt hors du projet : le clone est à la fois le dépôt et le dossier du travail.
+    root = worktree if repository_url else target["root"]
     if worktree.exists():
         job.add(f"Dossier du travail déjà présent, repris tel quel : {worktree}")
+    elif repository_url:
+        clone_annex_repository(job, creator, repository_url, branch, worktree)
     else:
-        add_annex_worktree(job, creator, root, worktree, branch, target["branch"])
-    modules = annex_changed_modules(job, creator, root, worktree, target["branch"])
+        add_annex_worktree(job, creator, root, worktree, branch, base)
+    modules = annex_changed_modules(job, creator, root, worktree, base)
     if modules:
         job.add(f"Modules modifiés par {branch} : {', '.join(modules)}.")
     else:
-        job.add(f"Aucun module modifié par {branch} par rapport à {target['branch'] or '?'} pour l'instant.")
+        job.add(f"Aucun module modifié par {branch} par rapport à {base or '?'} pour l'instant.")
 
     main = next(iter(inspect_containers(f"odoo-{project}")), None)
     if not main:
@@ -6407,11 +6433,29 @@ def create_ticket_annex_job(job, project, ref, subject, repository, database, co
     }
 
 
+def remove_annex_clone(job, creator, worktree, branch):
+    """Clone d'un dépôt hors du projet : retiré seulement si rien n'y est perdu (ni modifié ni à envoyer)."""
+    code, changes = checkout_git(creator, worktree, "status", "--porcelain")
+    unsent_code, unsent = checkout_git(creator, worktree, "log", "--branches", "--not", "--remotes", "--oneline")
+    if code or unsent_code or changes.strip() or unsent.strip():
+        job.add(f"Dossier du travail gardé ({worktree}) : il porte des changements pas encore envoyés sur GitLab.")
+        return
+    shutil.rmtree(worktree)
+    job.add(f"Dossier du travail retiré. La branche {branch} reste sur GitLab.")
+    try:
+        worktree.parent.rmdir()
+    except OSError:
+        pass
+
+
 def remove_annex_worktree(job, project, annex):
     worktree, repository = Path(annex["source"]), annex["repository"]
     if not repository or not worktree.resolve().is_relative_to(ticket_annexes_root(project).resolve()):
         return
     creator = ProjectCreator(SETTINGS, WORKSPACE, project_service())
+    if Path(repository).resolve() == worktree.resolve():
+        remove_annex_clone(job, creator, worktree, annex["branch"])
+        return
     # Sans --force : Git refuse s'il reste des fichiers modifiés, qui restent alors sur le disque.
     code, output = checkout_git(creator, Path(repository), "worktree", "remove", creator.command_path(worktree))
     if code:
@@ -10281,6 +10325,8 @@ def create_ticket_annex_action(payload):
         copy,
         str(payload.get("master_pwd") or "") if copy else "",
         str(payload.get("branch") or "").strip(),
+        str(payload.get("repository_url") or "").strip(),
+        str(payload.get("base") or "").strip(),
     )
     return Job(f"Travail {ref} · {project}", create_ticket_annex_job, arguments, project=project)
 
