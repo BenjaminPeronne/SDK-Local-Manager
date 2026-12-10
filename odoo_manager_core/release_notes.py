@@ -13,6 +13,17 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.69.0",
+        "2026-12-10",
+        (
+            "Onglet Travaux : quand la branche d’un ticket ou d’une tâche n’est dans aucun dépôt du projet, le "
+            "gestionnaire la cherche aussi dans les autres dépôts GitLab du client et la télécharge pour ce "
+            "travail ; ses modules remplacent alors ceux du projet qui portent le même nom.",
+            "À la suppression du travail, ce dossier téléchargé n’est effacé que s’il ne contient aucun "
+            "changement qui n’a pas encore été envoyé sur GitLab.",
+        ),
+    ),
+    (
         "0.67.0",
         "2026-12-08",
         (
