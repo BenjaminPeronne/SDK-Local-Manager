@@ -24,6 +24,23 @@ RELEASE_NOTES = (
         ),
     ),
     (
+        "0.68.1",
+        "2026-12-09",
+        (
+            "La box IoT virtuelle d’un projet Odoo 20.0 se connecte maintenant à sa base : elle ne s’arrête "
+            "plus sur les terminaux de paiement Six et Worldline, prévus pour la seule box physique, et se "
+            "présente à Odoo sous un numéro de série lisible.",
+        ),
+    ),
+    (
+        "0.68.0",
+        "2026-12-09",
+        (
+            "La box IoT virtuelle fonctionne aussi avec les projets Odoo 20.0 : elle se relie à la base comme "
+            "le fait l’assistant « Connecter une IoT Box » d’Odoo.",
+        ),
+    ),
+    (
         "0.67.0",
         "2026-12-08",
         (
