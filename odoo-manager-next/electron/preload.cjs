@@ -52,6 +52,7 @@ contextBridge.exposeInMainWorld(
     openExternalUrl: (url) => ipcRenderer.invoke("sdk:open-external", url),
     openDockerDesktop: () => ipcRenderer.invoke("sdk:open-docker"),
     openLogFolder: () => ipcRenderer.invoke("sdk:open-log-folder"),
+    openFolder: (folder) => ipcRenderer.invoke("sdk:open-folder", folder),
     diskEncryption: (workspace) => ipcRenderer.invoke("sdk:disk-encryption", workspace),
     backendMode: () => ipcRenderer.invoke("sdk:backend-mode"),
     ...wslCapabilities,

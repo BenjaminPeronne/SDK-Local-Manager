@@ -47,6 +47,14 @@ export async function openDockerDesktopNative() {
   await invokeDesktop<void>("open_docker_desktop");
 }
 
+/** Faux hors de l'application de bureau : un navigateur ne peut pas ouvrir un dossier. */
+export async function openFolder(folder: string) {
+  const bridge = typeof window === "undefined" ? undefined : window.sdkDesktop;
+  if (!bridge?.openFolder || !folder) return false;
+  await bridge.openFolder(folder);
+  return true;
+}
+
 export async function pickDirectory(defaultPath?: string) {
   if (!isDesktopRuntime()) return null;
   return window.sdkDesktop!.pickDirectory(defaultPath || undefined);

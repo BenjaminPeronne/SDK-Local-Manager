@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import { CloudDownload, ExternalLink, Save, Trash2 } from "lucide-react";
+import { CloudDownload, ExternalLink, FolderOpen, Save, Trash2 } from "lucide-react";
 import type { Job, Project } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { TabsContent } from "@/components/ui/tabs";
@@ -15,6 +15,9 @@ const PYTHON_VERSIONS = ["3.10", "3.12"];
 type ProjectSettingsTabProps = {
   createJob: (action: string, payload?: Record<string, unknown>) => Promise<Job | null>;
   openUrl: (url?: string) => Promise<void>;
+  openFolder: (folder: string) => Promise<void>;
+  /** Dossier du projet tel que le backend le voit ; vide tant que l'aperçu n'est pas chargé. */
+  projectFolder: string;
   selectedProject: Project | undefined;
   selectedProjectReady: boolean;
   setDeleteDialogOpen: Dispatch<SetStateAction<boolean>>;
@@ -108,6 +111,8 @@ function PipRequirementsPanel({
 export function ProjectSettingsTab({
   createJob,
   openUrl,
+  openFolder,
+  projectFolder,
   selectedProject,
   selectedProjectReady,
   setDeleteDialogOpen,
@@ -136,6 +141,17 @@ export function ProjectSettingsTab({
                 </Button>
               )}
             </RefinedRow>
+            {projectFolder && (
+              <RefinedRow
+                title="Dossier du projet"
+                description={<span className="font-mono text-xs">{projectFolder}</span>}
+              >
+                <Button variant="outline" onClick={() => openFolder(projectFolder)}>
+                  <FolderOpen className="h-4 w-4" />
+                  Ouvrir le dossier
+                </Button>
+              </RefinedRow>
+            )}
             <RefinedRow
               title="Version de Python"
               description={

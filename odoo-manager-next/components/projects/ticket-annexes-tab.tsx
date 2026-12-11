@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ExternalLink, GitBranch, Play, Plus, RefreshCw, Square, Trash2 } from "lucide-react";
+import { ExternalLink, FolderOpen, GitBranch, Play, Plus, RefreshCw, Square, Trash2 } from "lucide-react";
 import type { Job, ModuleRepository, Project, TicketAnnex } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -81,12 +81,14 @@ function AnnexRow({
   annex,
   createJob,
   openUrl,
+  openFolder,
   disabled,
 }: {
   project: Project;
   annex: TicketAnnex;
   createJob: CreateJob;
   openUrl: (url?: string) => Promise<void>;
+  openFolder: (folder: string) => Promise<void>;
   disabled: boolean;
 }) {
   // Préremplis avec les modules que la branche modifiait à la création de l'annexe.
@@ -122,6 +124,16 @@ function AnnexRow({
             <ExternalLink className="h-4 w-4" />
             Ouvrir
           </Button>
+          {annex.source && (
+            <Button
+              variant="outline"
+              title="Ouvre le dossier de la branche, à glisser dans VS Code"
+              onClick={() => openFolder(annex.source)}
+            >
+              <FolderOpen className="h-4 w-4" />
+              Dossier
+            </Button>
+          )}
           {running ? (
             <Button variant="outline" disabled={disabled} onClick={() => run("stop")}>
               <Square className="h-4 w-4" />
@@ -413,6 +425,7 @@ function NewAnnexForm({
 export function TicketAnnexesTab({
   createJob,
   openUrl,
+  openFolder,
   selectedProject,
   selectedProjectReady,
   selectedDb,
@@ -420,6 +433,7 @@ export function TicketAnnexesTab({
 }: {
   createJob: CreateJob;
   openUrl: (url?: string) => Promise<void>;
+  openFolder: (folder: string) => Promise<void>;
   selectedProject: Project | undefined;
   selectedProjectReady: boolean;
   selectedDb: string;
@@ -457,6 +471,7 @@ export function TicketAnnexesTab({
               annex={annex}
               createJob={createJob}
               openUrl={openUrl}
+              openFolder={openFolder}
               disabled={!selectedProjectReady}
             />
           ))}

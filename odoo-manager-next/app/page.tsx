@@ -35,6 +35,7 @@ import {
   isDesktopRuntime,
   openDockerDesktopNative,
   openExternalUrl,
+  openFolder as openDesktopFolder,
   requestTaskNotificationPermission,
   sendSystemNotification,
 } from "@/lib/desktop-runtime";
@@ -970,6 +971,14 @@ export default function Home() {
       if (!opened) pushToast("error", "Lien impossible à ouvrir depuis l'application.");
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : "Lien impossible à ouvrir depuis l'application.");
+    }
+  }
+
+  async function openFolder(folder: string) {
+    try {
+      if (!(await openDesktopFolder(folder))) pushToast("error", "Le dossier s'ouvre depuis l'application de bureau.");
+    } catch (err) {
+      pushToast("error", desktopErrorMessage(err, "Impossible d'ouvrir le dossier."));
     }
   }
 
@@ -2137,6 +2146,7 @@ export default function Home() {
                   <TicketAnnexesTab
                     createJob={createJob}
                     openUrl={openUrl}
+                    openFolder={openFolder}
                     selectedProject={selectedProject}
                     selectedProjectReady={selectedProjectReady}
                     selectedDb={selectedDb}
@@ -2170,6 +2180,10 @@ export default function Home() {
                   <ProjectSettingsTab
                     createJob={createJob}
                     openUrl={openUrl}
+                    openFolder={openFolder}
+                    projectFolder={
+                      overview?.workspace && selectedProject ? `${overview.workspace}/${selectedProject.name}` : ""
+                    }
                     selectedProject={selectedProject}
                     selectedProjectReady={selectedProjectReady}
                     setDeleteDialogOpen={setDeleteDialogOpen}

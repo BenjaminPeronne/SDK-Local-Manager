@@ -8,6 +8,8 @@ export interface DesktopBridge {
   openDockerDesktop(): Promise<void>;
   /** Ouvre le dossier du journal, fichier sélectionné. */
   openLogFolder?(): Promise<void>;
+  /** Ouvre un dossier dans le Finder ou l'Explorateur, chemin tel que le backend le voit. */
+  openFolder?(folder: string): Promise<void>;
   /** Chiffrement du disque qui porte le dossier des projets (FileVault, BitLocker, LUKS). */
   diskEncryption?(workspace: string): Promise<DiskEncryption>;
   /** Backend réellement utilisé, et pourquoi l'environnement Linux a été écarté. */

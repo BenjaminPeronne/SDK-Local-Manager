@@ -274,6 +274,16 @@ function installHandlers() {
   handle("open-docker", openDocker);
   // Le journal est demandé quand une préparation échoue : l'utilisateur le trouve en un clic.
   handle("open-log-folder", () => shell.showItemInFolder(backend.logPath));
+  // Dossier d'un projet ou d'un travail, chemin vu par le backend (Linux quand il tourne dans WSL).
+  // Un dossier seulement : ouvrir un fichier lancerait l'application associée.
+  handle("open-folder", async (folder) => {
+    if (typeof folder !== "string" || !folder || folder.length > 32768) throw new Error("Chemin invalide.");
+    const target = wsl && backend.command && folder.startsWith("/") ? wsl.explorerPath(folder) : path.normalize(folder);
+    const stat = await fs.promises.stat(target).catch(() => null);
+    if (!stat?.isDirectory()) throw new Error("Ce dossier n'existe plus sur l'ordinateur.");
+    const failure = await shell.openPath(target);
+    if (failure) throw new Error(failure);
+  });
   // Seul le dossier des projets vient de l'interface : il désigne le disque à contrôler. Le
   // système est celui de l'ordinateur, pas celui du backend (Linux sous Windows).
   handle("disk-encryption", async (workspace) => ({
