@@ -13,6 +13,15 @@ import sys
 
 RELEASE_NOTES = (
     (
+        "0.70.0",
+        "2026-12-11",
+        (
+            "Onglet Travaux : un bouton « Dossier » ouvre le dossier de la branche d’un ticket ou d’une tâche "
+            "dans le Finder ou l’Explorateur, pour l’ouvrir ensuite dans VS Code.",
+            "Réglages du projet : la ligne « Dossier du projet » ouvre le dossier du projet de la même façon.",
+        ),
+    ),
+    (
         "0.69.0",
         "2026-12-10",
         (
